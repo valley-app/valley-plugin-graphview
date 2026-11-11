@@ -224,7 +224,7 @@ export const GraphCanvas = ({
     try { owner.assertCurrent() } catch { return }
     setOpenError('')
     if (node.documentRef) {
-      void owner.api.documents.open(node.documentRef).then((opened) => {
+      void owner.api.documents.open(node.documentRef, { newTab }).then((opened) => {
         try { owner.assertCurrent(); if (!opened) setOpenError(uiText('surface.unavailable')) } catch {}
       }).catch(() => { try { owner.assertCurrent(); setOpenError(uiText('surface.unavailable')) } catch {} })
     } else if (node.path) onOpen(node.path, newTab)
