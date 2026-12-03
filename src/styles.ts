@@ -64,15 +64,15 @@ const CSS = `
 /* ---- the Filters / Color groups / Display controls -------------------- */
 .graphview-controls { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; }
 
-.graphview-chipbar { display:flex; align-items:center; gap:var(--space-1); flex:0 0 auto;
-  padding:0 6px; }
-.graphview-chip { display:inline-flex; align-items:center; justify-content:center; width:28px; height:26px;
-  flex:0 0 auto; padding:0; border:none; border-radius:6px; background:transparent;
-  color:var(--text-secondary); cursor:pointer;
-  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
-.graphview-chip svg { width:16px; height:16px; }
+.graphview-chipbar { display:flex; align-items:center; gap:var(--space-1, 4px); flex:0 0 auto;
+  padding:0 var(--space-2, 8px); background:var(--container-color); }
+.graphview-chip { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; padding:0;
+  width:var(--shell-control-action, 30px); height:var(--shell-control-toolbar, 26px);
+  border:none; border-radius:var(--shell-control-radius, var(--radius-sm)); background:transparent;
+  color:var(--text-secondary); cursor:pointer; -webkit-app-region:no-drag; }
+.graphview-chip svg { width:var(--shell-glyph-medium, 16px); height:var(--shell-glyph-medium, 16px); }
 .graphview-chip:hover { background:var(--hover-bg); color:var(--text-color); }
-.graphview-chip.active { background:var(--accent-tint-bg); color:var(--accent-tint-text); }
+.graphview-chip.active { background:var(--accent-tint-bg); color:var(--title-color); }
 
 .graphview-body { display:flex; flex-direction:column; gap:10px; min-height:0; overflow-y:auto;
   padding:10px; }

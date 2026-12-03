@@ -9,6 +9,7 @@ Graph View draws the realm's knowledge graph with filters, colour groups, saved 
 - Sidebar filters are ordered Existing files only, Orphans, Attachments, Tags, then Plugins.
 - Settings use the shared Search registration cards (plugin details, settings gear, toggle).
 - Menus never offer an external-app open action; keep Valley links and ordinary file actions.
+- The Filters, Color groups and Display buttons (also in the local graph) look exactly like Map's sidebar tabs: same shell size, radius and gap, accent tint behind the active one, title colour for its icon (3 Dec).
 - Small add/remove controls use an inset hover background and keep their click targets.
 - When several Graph previews are seeded, each gets at least one non-empty live filter rule; empty filter rows do not count.
 - When a reference graph is named, inspect that verified test-realm UI before changing Graph View; carry over its surfaced behavior with a simpler presentation instead of inferring controls from a screenshot.
