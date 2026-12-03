@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { paletteRef } from '@valley/plugin-sdk/palette'
-import { DEFAULT_CONFIG, configEquals, mergeConfig } from '../src/settings'
+import { DEFAULT_CONFIG, mergeConfig } from '../src/settings'
+import type { GraphConfig } from '../src/types'
+
+/** Stable deep equality for configs (mergeConfig output has a fixed key order). */
+const configEquals = (a: GraphConfig, b: GraphConfig): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 describe('mergeConfig', () => {
   it('enables unconfigured plugins while preserving explicit owner switches', () => {

@@ -130,11 +130,6 @@ export function mergeConfig(raw: unknown): GraphConfig {
   }
 }
 
-/** Stable deep equality for configs (mergeConfig output has a fixed key order). */
-export function configEquals(a: GraphConfig, b: GraphConfig): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
-}
-
 export function readConfig(keys: PresetKeys): GraphConfig {
   const all = api.settings.get()
   return mergeConfig(all[keys.config])

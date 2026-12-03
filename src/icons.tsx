@@ -6,7 +6,7 @@ import type { ReactElement, ReactNode } from 'react'
  * as sideNotes/src/icons.tsx. Emoji glyphs (✎ 🗑 …) render as colored emoji on
  * macOS and clash with the app chrome; these stay monochrome via currentColor.
  */
-type IconProps = { className?: string; title?: string }
+type IconProps = { className?: string }
 
 const Svg = (props: IconProps & { children: ReactNode }): ReactElement =>
   React.createElement(
@@ -23,7 +23,6 @@ const Svg = (props: IconProps & { children: ReactNode }): ReactElement =>
       strokeLinejoin: 'round',
       'aria-hidden': true
     },
-    props.title ? <title>{props.title}</title> : null,
     props.children
   )
 
@@ -41,10 +40,6 @@ export const Minus = (p: IconProps): ReactElement => (
 
 export const X = (p: IconProps): ReactElement => (
   <Svg {...p}><path d="M18 6 6 18M6 6l12 12" /></Svg>
-)
-
-export const Check = (p: IconProps): ReactElement => (
-  <Svg {...p}><path d="M20 6 9 17l-5-5" /></Svg>
 )
 
 export const Filter = (p: IconProps): ReactElement => (

@@ -8,7 +8,7 @@ interface Token {
 }
 
 /** What a query reads from a node or an index entry. */
-export type QueryTarget = Pick<GraphNode, 'label' | 'path' | 'tags'>
+type QueryTarget = Pick<GraphNode, 'label' | 'path' | 'tags'>
 
 /** The query syntax, shown as the filter row's placeholder. Deliberately not a
  *  translatable string: `tag:` and `path:` are literal prefixes {@link parse}
@@ -68,11 +68,8 @@ function matchToken(node: QueryTarget, t: Token): boolean {
 /** Parse once, match many: all tokens must pass (AND). Empty query matches everything. */
 export function queryMatcher(query: string): (node: QueryTarget) => boolean {
   const tokens = parse(query)
+  if (!tokens.length) return () => true
   return (node) => tokens.every((t) => (t.negate ? !matchToken(node, t) : matchToken(node, t)))
-}
-
-export function matchQuery(node: QueryTarget, query: string): boolean {
-  return queryMatcher(query)(node)
 }
 
 /** A rule with nothing typed in it filters nothing — a half-written row must not empty the graph. */
@@ -99,13 +96,14 @@ const liveRules = (rules: readonly FilterRule[]): LiveRule[] =>
 export function filtersMatcher({ base, rules }: BaseAndRules): (node: QueryTarget) => boolean {
   const start = queryMatcher(base)
   const live = liveRules(rules)
+  if (!live.length) return start
   return (node) => {
     const winner = live.find((rule) => rule.matches(node))
     return winner ? !winner.exclude : start(node)
   }
 }
 
-export interface FilterCounts {
+interface FilterCounts {
   /** Files of the base. */
   base: number
   /** Files each live row adds or takes away, compared with the rows below it and the base, by rule id. */
