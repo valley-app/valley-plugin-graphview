@@ -1,8 +1,9 @@
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
 import type { ForceState, GraphData, GraphNode } from './types'
+import { edgeEnds } from './topology'
 
 /** Seed of the coincident-point jitter, so a layout run is reproducible. */
-export const LAYOUT_SEED = 0x2545f491
+const LAYOUT_SEED = 0x2545f491
 const MODULE_ID = 'layout'
 
 interface KernelExports {
@@ -22,7 +23,7 @@ interface KernelExports {
   layout_tick(alpha: number, pinnedIndex: number): number
 }
 
-export interface LayoutBuffers {
+interface LayoutBuffers {
   x: Float64Array
   y: Float64Array
   vx: Float64Array
@@ -51,7 +52,7 @@ export interface LayoutKernel {
   create(): LayoutHandle
 }
 
-export class LayoutKernelError extends Error {
+class LayoutKernelError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'LayoutKernelError'
@@ -113,24 +114,20 @@ export async function loadLayoutKernel(api: Pick<ValleyPluginApi, 'wasm'>): Prom
       return {
         get size() { return size },
         load(graph) {
-          const index = new Map<string, number>(graph.nodes.map((node, i) => [node.id, i]))
-          const pairs: number[] = []
-          for (const edge of graph.edges) {
-            const a = index.get(edge.source)
-            const b = index.get(edge.target)
-            if (a !== undefined && b !== undefined) pairs.push(a, b)
-          }
+          const { source, target } = edgeEnds(graph)
+          let count = 0
+          for (let e = 0; e < source.length; e++) if (source[e] >= 0 && target[e] >= 0) count++
           select()
-          if (!k.layout_resize(graph.nodes.length, pairs.length / 2)) throw new LayoutKernelError(`layout of ${graph.nodes.length} nodes and ${pairs.length / 2} edges exceeds the kernel bounds`)
+          if (!k.layout_resize(graph.nodes.length, count)) throw new LayoutKernelError(`layout of ${graph.nodes.length} nodes and ${count} edges exceeds the kernel bounds`)
           size = graph.nodes.length
-          edges = pairs.length / 2
+          edges = count
           pointers = [k.layout_x(), k.layout_y(), k.layout_vx(), k.layout_vy(), k.layout_pinned(), k.layout_offsets(), k.layout_targets()]
           views = null
           const v = current()
-          for (let p = 0; p < pairs.length; p += 2) v.offsets[pairs[p] + 1]++
+          for (let e = 0; e < source.length; e++) if (source[e] >= 0 && target[e] >= 0) v.offsets[source[e] + 1]++
           for (let i = 0; i < size; i++) v.offsets[i + 1] += v.offsets[i]
           const fill = v.offsets.slice(0, size)
-          for (let p = 0; p < pairs.length; p += 2) v.targets[fill[pairs[p]]++] = pairs[p + 1]
+          for (let e = 0; e < source.length; e++) if (source[e] >= 0 && target[e] >= 0) v.targets[fill[source[e]]++] = target[e]
           write(graph.nodes)
           k.layout_seed(LAYOUT_SEED)
         },
@@ -149,7 +146,9 @@ export async function loadLayoutKernel(api: Pick<ValleyPluginApi, 'wasm'>): Prom
         tick(forces, alpha, pinnedIndex) {
           select()
           k.layout_forces(forces.center, forces.repel, forces.link, forces.linkDistance)
-          return k.layout_tick(alpha, pinnedIndex)
+          const next = k.layout_tick(alpha, pinnedIndex)
+          if (next < 0) throw new LayoutKernelError(`layout of ${size} nodes exceeds the kernel memory`)
+          return next
         },
         dispose() {
           k.layout_destroy(handle)

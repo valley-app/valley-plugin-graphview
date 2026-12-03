@@ -314,7 +314,7 @@
       {
         "id": "layout",
         "path": "runtime/assets/layout.wasm",
-        "sha256": "2976b17e6d9a0e20b2d76bfdf5155ab80c2cd0958a17cebe570dbe12fa3cfe8d",
+        "sha256": "d7c62c79a370e1ad91f8feab9ee394312237493855911431058f0eaf77d327b3",
         "target": "ui",
         "memoryPagesMax": 512,
         "exports": [

@@ -9,11 +9,12 @@ mod layout;
 
 use std::cell::RefCell;
 
-use layout::Layout;
+use layout::{Layout, Scratch};
 use valley_plugin_abi::{ABI_VERSION, Status, encode_response, pack_region};
 
 thread_local! {
     static LAYOUTS: RefCell<Vec<Option<Layout>>> = const { RefCell::new(Vec::new()) };
+    static SCRATCH: RefCell<Scratch> = RefCell::new(Scratch::default());
     static SELECTED: RefCell<usize> = const { RefCell::new(usize::MAX) };
 }
 
@@ -65,7 +66,7 @@ pub extern "C" fn layout_destroy(handle: u32) {
     });
 }
 
-/// Sizes the selected layout's buffers for `nodes` and `edges` (zero-filled, addresses change); 0 above the bounds.
+/// Sizes the selected layout's buffers for `nodes` and `edges` (zero-filled, addresses change); 0 above the bounds or the memory.
 #[unsafe(no_mangle)]
 pub extern "C" fn layout_resize(nodes: u32, edges: u32) -> u32 {
     with_selected(0, |layout| u32::from(layout.resize(nodes, edges)))
@@ -118,10 +119,11 @@ pub extern "C" fn layout_seed(seed: u32) {
     with_selected((), |layout| layout.seed = seed.max(1));
 }
 
-/// One tick of the selected layout; returns the decayed alpha (`alpha * 0.98`, 0 below two nodes).
+/// One tick of the selected layout; returns the decayed alpha (`alpha * 0.98`, 0 below two nodes), or a negative value
+/// with the buffers untouched when the tick does not fit the module's memory.
 #[unsafe(no_mangle)]
 pub extern "C" fn layout_tick(alpha: f64, pinned_index: i32) -> f64 {
-    with_selected(0.0, |layout| layout.tick(alpha, pinned_index))
+    SCRATCH.with(|scratch| with_selected(0.0, |layout| layout.tick(&mut scratch.borrow_mut(), alpha, pinned_index)))
 }
 
 fn leak(bytes: Vec<u8>) -> u64 {
