@@ -20,6 +20,7 @@ function asset(relPath: string): IndexEntry {
 const rule = (query: string, exclude = false): FilterRule => ({ id: query, query, exclude })
 
 const FILTERS: FilterState = {
+  base: '',
   rules: [],
   showTags: false,
   showAttachments: false,
@@ -115,21 +116,22 @@ describe('buildGraph', () => {
 
   it('applies the filter rules to nodes and prunes dangling edges', () => {
     const entries = [note('Fungi/An2.md', { links: ['mech2'] }), note('Fungi/Mech2.md'), note('Plants/BB.md')]
-    const g = buildGraph(entries, { ...FILTERS, rules: [rule('path:Fungi/')] })
+    const g = buildGraph(entries, { ...FILTERS, base: 'path:Fungi/' })
     expect(ids(g)).toEqual(['Fungi/An2.md', 'Fungi/Mech2.md'])
     expect(g.edges).toHaveLength(1)
   })
 
-  it('ORs include rules and subtracts exclude rules', () => {
+  it('lets the higher of two colliding rules win', () => {
     const entries = [note('Fungi/An2.md'), note('Plants/BB.md'), note('Archive/Old.md'), note('Fungi/Draft.md')]
-    const both = buildGraph(entries, { ...FILTERS, rules: [rule('path:Fungi/'), rule('path:Plants/')] })
+    const both = buildGraph(entries, { ...FILTERS, base: 'path:Fungi/', rules: [rule('path:Plants/')] })
     expect(ids(both)).toEqual(['Fungi/An2.md', 'Fungi/Draft.md', 'Plants/BB.md'])
 
-    const minusDraft = buildGraph(entries, {
-      ...FILTERS,
-      rules: [rule('path:Fungi/'), rule('path:Plants/'), rule('draft', true)]
-    })
+    const minusDraft = buildGraph(entries, { ...FILTERS, base: 'path:Fungi/', rules: [rule('draft', true), rule('path:Plants/')] })
     expect(ids(minusDraft)).toEqual(['Fungi/An2.md', 'Plants/BB.md'])
+    const keptDraft = buildGraph(entries, { ...FILTERS, rules: [rule('draft'), rule('path:Fungi/', true)] })
+    expect(ids(keptDraft)).toEqual(['Archive/Old.md', 'Fungi/Draft.md', 'Plants/BB.md'])
+    const cutDraft = buildGraph(entries, { ...FILTERS, rules: [rule('path:Fungi/', true), rule('draft')] })
+    expect(ids(cutDraft)).toEqual(['Archive/Old.md', 'Plants/BB.md'])
 
     // Exclude-only: everything survives except the matches.
     const excludeOnly = buildGraph(entries, { ...FILTERS, rules: [rule('path:Archive/', true)] })
@@ -254,7 +256,7 @@ describe('incremental graph projection', () => {
       { entries: [entry, asset('photo.png')], documents: [item], filters: { ...FILTERS, showTags: true, showAttachments: true }, plugins: {} },
       { entries: [{ ...entry, links: [], tags: [] }, asset('photo.png')], documents: [{ ...item, sourcePath: undefined, tags: ['wetland'] }], filters: { ...FILTERS, showTags: true, showAttachments: true }, plugins: {} },
       { entries: [entry], documents: [item], filters: { ...FILTERS, showTags: true, showOrphans: false }, plugins: { fieldwork: false } },
-      { entries: [entry], documents: [], filters: { ...FILTERS, existingOnly: true, rules: [rule('tag:canopy')] }, plugins: {} },
+      { entries: [entry], documents: [], filters: { ...FILTERS, existingOnly: true, base: 'tag:canopy' }, plugins: {} },
       { entries: [], documents: [], filters: FILTERS, plugins: {} },
       { entries: [entry], documents: [item], filters: FILTERS, plugins: {} }
     ]
@@ -297,12 +299,12 @@ describe('filter queries', () => {
   it('colors a quoted-path group and narrows the base to a quoted folder', () => {
     const entries = [note('Projects/Copper Finch/Kickoff.md', { links: ['notes'] }), note('Projects/Copper Finch/Notes.md'), note('Archive/Other.md')]
     const groups = [{ id: 'g', query: 'path:"Projects/Copper Finch/"', color: paletteRef('green') }]
-    const graph = buildGraph(entries, { ...FILTERS, rules: [rule('path:"Projects/Copper Finch/"')] }, [], {}, groups)
+    const graph = buildGraph(entries, { ...FILTERS, base: 'path:"Projects/Copper Finch/"' }, [], {}, groups)
     expect(ids(graph)).toEqual(['Projects/Copper Finch/Kickoff.md', 'Projects/Copper Finch/Notes.md'])
     expect(graph.nodes.every((node) => node.color === paletteRef('green'))).toBe(true)
   })
 
-  it('counts the files in the base and what each live exclusion removes', () => {
+  it('counts the files each live rule decides', () => {
     const entries = [
       note('Projects/A.md', { tags: ['draft'] }),
       note('Projects/B.md'),
@@ -310,10 +312,12 @@ describe('filter queries', () => {
       asset('Projects/photo.png'),
       { relPath: 'Board.canvas', title: 'Board', kind: 'view', mtimeMs: 0 } as IndexEntry
     ]
-    const whole = filterCounts(entries, [rule('tag:#draft', true), rule('   ', true)], false)
-    expect(whole).toEqual({ base: 3, excluded: { 'tag:#draft': 2 } })
-    const narrowed = filterCounts(entries, [rule('path:Projects/'), rule('tag:#draft', true)], true)
-    expect(narrowed).toEqual({ base: 3, excluded: { 'tag:#draft': 1 } })
+    const whole = filterCounts(entries, { base: '', rules: [rule('tag:#draft', true), rule('   ', true)] }, false)
+    expect(whole).toEqual({ base: 3, changed: { 'tag:#draft': 2 } })
+    const narrowed = filterCounts(entries, { base: 'path:Projects/', rules: [rule('tag:#draft', true), rule('path:Archive/')] }, true)
+    expect(narrowed).toEqual({ base: 3, changed: { 'tag:#draft': 2, 'path:Archive/': 0 } })
+    const added = filterCounts(entries, { base: 'path:Projects/', rules: [rule('path:Archive/'), rule('tag:#draft', true)] }, true)
+    expect(added).toEqual({ base: 3, changed: { 'path:Archive/': 1, 'tag:#draft': 1 } })
   })
 })
 

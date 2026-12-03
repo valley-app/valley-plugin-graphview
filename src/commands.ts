@@ -14,7 +14,7 @@ const resultList = (items: Record<string, unknown>, maxItems = 1000): Record<str
 const resultRecord = (additionalProperties: Record<string, unknown>): Record<string, unknown> => ({ type: 'object', propertyNames: { maxLength: 256 }, additionalProperties, maxProperties: 1000 })
 const graphConfigResult = resultObject({
   plugins: resultRecord(resultBoolean), sourceColors: resultObject({ tags: resultText, attachments: resultText, orphans: resultText, plugins: resultRecord(resultText) }),
-  filters: resultObject({ rules: resultList(resultObject({ id: resultText, query: resultText, exclude: resultBoolean })), showTags: resultBoolean, showAttachments: resultBoolean, showOrphans: resultBoolean, existingOnly: resultBoolean }),
+  filters: resultObject({ base: resultText, rules: resultList(resultObject({ id: resultText, query: resultText, exclude: resultBoolean })), showTags: resultBoolean, showAttachments: resultBoolean, showOrphans: resultBoolean, existingOnly: resultBoolean }),
   colorGroups: resultList(resultObject({ id: resultText, query: resultText, color: resultText })),
   display: resultObject({ showArrows: resultBoolean, nodeSize: resultNumber, linkThickness: resultNumber, textFade: resultNumber, showLegend: resultBoolean }),
   forces: resultObject({ center: resultNumber, repel: resultNumber, link: resultNumber, linkDistance: resultNumber }), localDepth: { type: 'integer', minimum: 0 }
@@ -41,14 +41,13 @@ export function registerGraphCommands(api: ValleyPluginApi): () => void {
   }
   const index = getGraphIndex(api)
   let active = true
-  // One command-set query replaces the whole rule list, exactly as it replaced
-  // the single query box it used to write.
+  // One command-set query becomes the base and drops the rows, exactly as it
+  // replaced the single query box it used to write.
   const setQuery = async (query: string) => {
     const store = storeFor(GLOBAL_KEYS)
     const previous = structuredClone(store.get())
     const config = previous.config
-    const rules = query.trim() ? [{ id: 'f0', query, exclude: false }] : []
-    await commitGraphEdit(store, previous, () => store.apply({ ...config, filters: { ...config.filters, rules } }))
+    await commitGraphEdit(store, previous, () => store.apply({ ...config, filters: { ...config.filters, base: query.trim(), rules: [] } }))
     return { store, previous, revert: { label: uiText('surface.config'), run: async () => store.restore(previous) } }
   }
 

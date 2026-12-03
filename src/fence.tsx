@@ -75,7 +75,8 @@ const GraphFence: FC<{ code: string; path: string | null }> = ({ code, path }) =
   const filters = React.useMemo(
     () => ({
         ...config.filters,
-        rules: global && query ? [{ id: 'f0', query, exclude: false }] : [],
+        base: global ? query : '',
+        rules: [],
         showOrphans: !global
       }),
     [config.filters, global, query]

@@ -114,7 +114,7 @@ describe('graph tab header', () => {
 
     const title = container.querySelector('.graphview-topbar-title')
     expect(title?.textContent).toBe('Habitats')
-    await act(async () => { storeFor(GLOBAL_KEYS).renameActive('Wetlands') })
+    await act(async () => { storeFor(GLOBAL_KEYS).renameGraph('Habitats', 'Wetlands') })
     expect(title?.textContent).toBe('Wetlands')
     await act(async () => { storeFor(GLOBAL_KEYS).select('') })
     expect(title?.textContent).toBe('Default graph')
@@ -187,7 +187,7 @@ describe('graph tab header', () => {
           { id: 'second', query: 'path:.md', color: paletteRef('blue') },
           { id: 'empty', query: '  ', color: paletteRef('blue') }
         ] })
-        store.renameActive('Habitats')
+        store.saveAs('Habitats')
       })
       expect(changed).toHaveBeenCalled()
       expect(details.getSnapshot(footerContext).items).toMatchObject({ nodes: { text: 'Nodes: 2' }, links: { text: 'Links: 0' }, name: { text: 'Habitats' }, groups: { text: 'Groups: 2' } })
@@ -197,7 +197,7 @@ describe('graph tab header', () => {
       const { container, unmount } = render(React.createElement(React.Fragment, null, info.render(context)))
       expect(screen.getByText('Filter breakdown')).toBeInTheDocument()
       expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0)
-      act(() => store.apply({ ...store.get().config, filters: { ...store.get().config.filters, rules: [{ id: 'base', query: 'missing', exclude: false }] } }))
+      act(() => store.apply({ ...store.get().config, filters: { ...store.get().config.filters, base: 'missing' } }))
       expect(details.getSnapshot(footerContext).items.nodes.text).toBe('Nodes: 0')
       expect(details.getSnapshot(footerContext).items.links.text).toBe('Links: 0')
       expect(container.querySelector('.props-info-row:nth-child(2) dd')?.textContent).toBe('0')
@@ -262,10 +262,10 @@ describe('graph tab header', () => {
 })
 
 describe('graph sidebar panel', () => {
-  // The header only names the panel; saved graphs live in the row below it.
-  it('keeps the header to the title and open button and names the graph below it', async () => {
+  // The header only names the panel; saved graphs live in the Graphs section.
+  it('keeps the header to the title and open button and opens on the graph list', async () => {
     const mock = setup()
-    await mock.api.settings.set('savedGraphs', [{ name: 'Habitats' }])
+    await mock.api.settings.set('savedGraphs', [{ name: 'Habitats', filters: { rules: [{ id: 'b', query: 'path:Fern', exclude: false }] } }])
     await mock.api.settings.set('activeGraph', 'Habitats')
     const { container } = render(React.createElement(GlobalGraph))
     await act(async () => {})
@@ -273,25 +273,31 @@ describe('graph sidebar panel', () => {
     const header = container.querySelector('.panel-header')
     expect(header?.querySelector('.panel-title')?.textContent).toBe('Graph')
     expect([...(header?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label'))).toEqual(['Open graph'])
-    const row = container.querySelector('.graphview-namebar')
-    expect(row?.previousElementSibling).toBe(header)
-    expect(screen.getByRole('button', { name: 'Saved graph: Habitats' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'New graph' })).toBeTruthy()
+    expect(container.querySelector('.graphview-namebar')).toBeNull()
+    expect([...container.querySelectorAll('.graphview-chip')].map((chip) => [chip.getAttribute('aria-label'), chip.getAttribute('aria-pressed')]))
+      .toEqual([['Graphs', 'true'], ['Filters', 'false'], ['Color groups', 'false'], ['Display', 'false']])
+    expect([...container.querySelectorAll('.graphview-graph-label')].map((label) => label.textContent)).toEqual(['Default graph', 'Habitats'])
+    expect(screen.getByRole('button', { name: 'Habitats' })).toHaveAttribute('aria-current', 'true')
+    await waitFor(() => expect([...container.querySelectorAll('.graphview-graph > .graphview-count')].map((count) => count.textContent)).toEqual(['2', '1']))
+    expect(screen.queryByRole('button', { name: 'Restore defaults' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Plugins' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Open graph' }))
     expect(mock.api.workspace.openMainTab).toHaveBeenCalled()
   })
 
-  it('shows the Default graph and three sections without Plugins or reset', async () => {
-    setup()
+  it('names the edited graph beside the other sections and returns to the list from there', async () => {
+    const mock = setup()
+    await mock.api.settings.set('savedGraphs', [{ name: 'Habitats' }])
+    await mock.api.settings.set('activeGraph', 'Habitats')
     const { container } = render(React.createElement(GlobalGraph))
     await act(async () => {})
-    expect(screen.getByRole('button', { name: 'Saved graph: Default graph' })).toBeTruthy()
-    expect([...container.querySelectorAll('.graphview-chip')].map((chip) => chip.getAttribute('aria-label'))).toEqual(['Filters', 'Color groups', 'Display'])
-    expect(screen.queryByRole('button', { name: 'Restore defaults' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Plugins' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    expect(container.querySelector('.graphview-graph-list')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Habitats' }))
+    expect(container.querySelector('.graphview-graph-list')).toBeTruthy()
   })
 
-  it('creates a whole-realm graph from + and keeps the header naming the panel', async () => {
+  it('creates a whole-realm graph from + in its own row', async () => {
     setup()
     const store = storeFor(GLOBAL_KEYS)
     act(() => store.apply({ ...store.get().config, display: { ...store.get().config.display, nodeSize: 2 } }))
@@ -304,73 +310,149 @@ describe('graph sidebar panel', () => {
     fireEvent.change(field, { target: { value: '  ' } })
     fireEvent.keyDown(field, { key: 'Enter' })
     expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('alert').textContent).toBe('Enter a name for the graph.')
     fireEvent.change(field, { target: { value: 'Wetlands' } })
     fireEvent.keyDown(field, { key: 'Enter' })
 
     expect(store.get()).toMatchObject({ active: 'Wetlands', config: DEFAULT_CONFIG })
     expect(store.get().defaultConfig.display.nodeSize).toBe(2)
-    expect(screen.getByRole('button', { name: 'Saved graph: Wetlands' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Wetlands' })).toHaveAttribute('aria-current', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'New graph' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Graph name' }), { target: { value: 'Dropped' } })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Graph name' }), { key: 'Escape' })
+    expect(store.get().saved.map((graph) => graph.name)).toEqual(['Wetlands'])
   })
 
-  it('switches, renames and deletes from the name menu, with ⌘Z restoring a deleted graph', async () => {
+  it('switches, renames, duplicates and deletes in the rows, with ⌘Z restoring a deleted graph', async () => {
     const mock = setup()
     const store = storeFor(GLOBAL_KEYS)
     act(() => { store.saveAs('Habitats'); store.select('') })
+    const choose = async (graph: string, item: string, rightClick = false): Promise<string[]> => {
+      let items: UiMenuItem[] = []
+      const opened = vi.spyOn(mock.api.ui, 'openMenu').mockImplementationOnce(async (offered, target) => {
+        items = offered as UiMenuItem[]
+        expect(target).toEqual(rightClick ? { x: 12, y: 34 } : expect.objectContaining({ gap: 4 }))
+        return null
+      })
+      if (rightClick) fireEvent.contextMenu(screen.getByRole('button', { name: graph }), { clientX: 12, clientY: 34 })
+      else fireEvent.click(screen.getByRole('button', { name: `Actions for ${graph}` }))
+      expect(opened).toHaveBeenCalled()
+      expect(items.every((entry) => entry.type === 'separator' || entry.icon)).toBe(true)
+      await act(async () => { await items.find((entry) => entry.id === item)?.onSelect?.() })
+      return items.flatMap((entry) => entry.type === 'separator' ? [] : [String(entry.id)])
+    }
     render(React.createElement(GlobalGraph))
     await act(async () => {})
 
-    const menu = pickFromMenu(mock, 'graph:Habitats')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Default graph' })) })
-    expect(menu.items().filter((item) => item.type === 'radio').map((item) => [item.label, item.checked])).toEqual([['Default graph', true], ['Habitats', false]])
-    expect(menu.items().filter((item) => item.type !== 'radio' && item.type !== 'separator').every((item) => item.icon)).toBe(true)
+    expect(await choose('Default graph', 'none')).toEqual(['open', 'duplicate'])
+    expect(mock.api.workspace.openMainTab).not.toHaveBeenCalled()
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Default graph' }))
+    expect(screen.queryByRole('textbox', { name: 'Graph name' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Habitats' }))
     expect(store.get().active).toBe('Habitats')
+    expect(mock.api.workspace.openMainTab).toHaveBeenCalledOnce()
+    expect(await choose('Default graph', 'open', true)).toEqual(['open', 'duplicate'])
+    expect(store.get().active).toBe('')
+    expect(mock.api.workspace.openMainTab).toHaveBeenCalledTimes(2)
+    act(() => store.select('Habitats'))
 
-    pickFromMenu(mock, 'rename')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Habitats' })) })
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Habitats' }))
     const field = screen.getByRole('textbox', { name: 'Graph name' })
     expect(field).toHaveValue('Habitats')
     fireEvent.change(field, { target: { value: 'Moss beds' } })
-    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.blur(field)
     expect(store.get().active).toBe('Moss beds')
 
-    vi.spyOn(mock.api.ui, 'confirm').mockResolvedValueOnce('delete')
-    pickFromMenu(mock, 'delete')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Moss beds' })) })
-    expect(store.get()).toMatchObject({ active: '', saved: [] })
+    await choose('Default graph', 'duplicate')
+    expect(screen.getByRole('textbox', { name: 'Graph name' })).toHaveValue('Default graph copy')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Graph name' }), { target: { value: 'moss BEDS' } })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Graph name' }), { key: 'Enter' })
+    expect(screen.getByRole('alert').textContent).toBe('A graph with this name already exists.')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Graph name' }), { target: { value: 'Bogs' } })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Graph name' }), { key: 'Enter' })
+    expect(store.get()).toMatchObject({ active: 'Bogs' })
+
+    expect(await choose('Bogs', 'rename')).toEqual(['open', 'rename', 'duplicate', 'delete'])
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Graph name' }), { key: 'Escape' })
+    vi.spyOn(mock.api.ui, 'confirm').mockResolvedValueOnce('cancel').mockResolvedValueOnce('delete')
+    await choose('Moss beds', 'delete')
+    expect(store.get().saved).toHaveLength(2)
+    await choose('Moss beds', 'delete', true)
+    expect(store.get().saved.map((graph) => graph.name)).toEqual(['Bogs'])
+    expect(store.get().active).toBe('Bogs')
     expect(mock.undoActions.at(-1)?.label).toBe('Delete graph “Moss beds”')
     await act(async () => { await mock.undoActions.at(-1)!.undo() })
-    expect(store.get().active).toBe('Moss beds')
-    expect(screen.getByRole('button', { name: 'Saved graph: Moss beds' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Moss beds' })).toBeTruthy()
+  })
+})
+
+describe('graph order', () => {
+  it('reorders saved graphs from the keyboard, keeps Default first and undoes the move', async () => {
+    const mock = setup()
+    const store = storeFor(GLOBAL_KEYS)
+    act(() => { store.saveAs('Habitats'); store.saveAs('Wetlands'); store.saveAs('Canopy') })
+    const { container } = render(React.createElement(GlobalGraph))
+    await act(async () => {})
+    const order = () => [...container.querySelectorAll('.graphview-graph-label')].map((label) => label.textContent)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Canopy' }), { key: 'ArrowUp' })
+    expect(order()).toEqual(['Default graph', 'Habitats', 'Wetlands', 'Canopy'])
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Canopy' }), { key: 'ArrowUp', altKey: true })
+    expect(order()).toEqual(['Default graph', 'Habitats', 'Canopy', 'Wetlands'])
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Default graph' }), { key: 'ArrowDown', altKey: true })
+    expect(order()[0]).toBe('Default graph')
+    expect(store.get()).toMatchObject({ active: 'Canopy' })
+    expect(mock.undoActions.at(-1)?.label).toBe('Reorder graphs')
+    await act(async () => { await mock.undoActions.at(-1)!.undo() })
+    expect(order()).toEqual(['Default graph', 'Habitats', 'Wetlands', 'Canopy'])
   })
 })
 
 describe('graph filters', () => {
-  it('starts from the whole realm, narrows it from the base field and subtracts exclusions', async () => {
+  it('keeps the main row on top: the whole realm unless a query is typed', async () => {
     setup()
     const onChange = vi.fn()
     const view = render(React.createElement(GraphControls, { config: DEFAULT_CONFIG, onChange, section: 'filters', onSection: () => {} }))
     const base = screen.getByRole('textbox', { name: 'Start from' })
     expect(base).toHaveAttribute('placeholder', 'Whole realm')
     await waitFor(() => expect(view.container.querySelector('.graphview-base .graphview-count')?.textContent).toBe('2'))
-
+    expect(screen.queryByRole('button', { name: 'Start from the whole realm' })).toBeNull()
     fireEvent.change(base, { target: { value: 'path:Fern' } })
-    expect(onChange.mock.lastCall?.[0].filters.rules).toEqual([expect.objectContaining({ query: 'path:Fern', exclude: false })])
+    expect(onChange.mock.lastCall?.[0].filters).toMatchObject({ base: 'path:Fern', rules: [] })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add exclusion' }))
+    for (const name of ['Add exclusion', 'Add inclusion']) expect(screen.queryByRole('button', { name })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Add filter' }))
     expect(onChange.mock.lastCall?.[0].filters.rules).toEqual([expect.objectContaining({ query: '', exclude: true })])
-    expect(screen.queryByRole('button', { name: 'Add filter' })).toBeNull()
+
+    const narrowed = { ...DEFAULT_CONFIG, filters: { ...DEFAULT_CONFIG.filters, base: 'path:Fern' } }
+    view.rerender(React.createElement(GraphControls, { config: narrowed, onChange, section: 'filters', onSection: () => {} }))
+    await waitFor(() => expect(view.container.querySelector('.graphview-base .graphview-count')?.textContent).toBe('1'))
+    expect(view.container.querySelector('.graphview-base')?.closest('.graphview-sortable')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Add filter' }))
+    expect(onChange.mock.lastCall?.[0].filters.rules).toEqual([expect.objectContaining({ query: '', exclude: false })])
+    fireEvent.click(screen.getByRole('button', { name: 'Start from the whole realm' }))
+    expect(onChange.mock.lastCall?.[0].filters.base).toBe('')
   })
 
-  it('counts what each exclusion removes and removes rows from inside the field', async () => {
+  it('switches a filter between + and − from its sign and counts what each row changes', async () => {
     setup()
     const onChange = vi.fn()
-    const rules = [{ id: 'fungi', query: 'fungus', exclude: true }]
-    const config = { ...DEFAULT_CONFIG, filters: { ...DEFAULT_CONFIG.filters, rules } }
+    const rules = [{ id: 'fungi', query: 'fungus', exclude: false }, { id: 'fern', query: 'path:Fern', exclude: true }, { id: 'empty', query: ' ', exclude: false }]
+    const config = { ...DEFAULT_CONFIG, filters: { ...DEFAULT_CONFIG.filters, base: 'path:Fern', rules } }
     const view = render(React.createElement(GraphControls, { config, onChange, section: 'filters', onSection: () => {} }))
-    await waitFor(() => expect(view.container.querySelector('.graphview-exclusion .graphview-count')?.textContent).toBe('−1'))
-    expect(screen.getByRole('textbox', { name: 'Exclude' })).toHaveValue('fungus')
-    fireEvent.click(screen.getByRole('button', { name: 'Remove exclusion' }))
-    expect(onChange).toHaveBeenLastCalledWith({ ...config, filters: { ...config.filters, rules: [] } })
+    await waitFor(() => expect([...view.container.querySelectorAll('.graphview-filter .graphview-count')].map((count) => count.textContent)).toEqual(['+1', '−1']))
+    expect(screen.getAllByRole('textbox', { name: 'Filter' }).map((field) => (field as HTMLInputElement).value)).toEqual(['fungus', 'path:Fern', ' '])
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder path:Fern' }), { key: 'ArrowUp' })
+    expect(onChange.mock.lastCall?.[0].filters).toMatchObject({ base: 'path:Fern', rules: [rules[1], rules[0], rules[2]] })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Adds. Click to take away' })[0])
+    expect(onChange.mock.lastCall?.[0].filters.rules).toEqual([{ ...rules[0], exclude: true }, rules[1], rules[2]])
+    fireEvent.click(screen.getByRole('button', { name: 'Takes away. Click to add' }))
+    expect(onChange.mock.lastCall?.[0].filters.rules).toEqual([rules[0], { ...rules[1], exclude: false }, rules[2]])
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Filter' })[1], { target: { value: 'moss' } })
+    expect(onChange.mock.lastCall?.[0].filters.rules).toEqual([rules[0], { ...rules[1], query: 'moss' }, rules[2]])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove filter' })[1])
+    expect(onChange.mock.lastCall?.[0].filters.rules).toEqual([rules[0], rules[2]])
   })
 
   it('gives each shared-item owner a named switch and color under the file switches', async () => {
@@ -381,6 +463,7 @@ describe('graph filters', () => {
       { pluginId: 'observations', sourceId: 'notes', label: 'Observations' }
     ]
     await act(async () => { render(React.createElement(GlobalGraph)) })
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Observations' })).toBeTruthy())
     expect(screen.getAllByRole('switch').map((toggle) => toggle.getAttribute('aria-label'))).toEqual(['Existing files only', 'Orphans', 'Attachments', 'Tags', 'Fieldwork', 'Observations'])
     expect(screen.getByRole('switch', { name: 'Fieldwork' })).toBeChecked()
@@ -564,6 +647,11 @@ describe('graph documents and surface state', () => {
     expect(storeFor(GLOBAL_KEYS).get().active).toBe('Canopy')
     await savedUndo.undo()
     expect((surface.getSnapshot().view as { preset: string }).preset).toBe('')
+    act(() => storeFor(GLOBAL_KEYS).saveAs('Canopy'))
+    await surface.restore({ preset: '', section: null }, undefined, { background: true })
+    expect(storeFor(GLOBAL_KEYS).get().active).toBe('Canopy')
+    await surface.restore({ preset: '', section: null })
+    expect(storeFor(GLOBAL_KEYS).get().active).toBe('')
     await expect(Promise.resolve().then(() => surface.restore({ centerId: 'Missing.md' }))).rejects.toThrow('unavailable')
     off()
   })
@@ -576,7 +664,7 @@ describe('graph documents and surface state', () => {
     const before = structuredClone(storeFor(GLOBAL_KEYS).get())
     expect(await mock.api.commands.execute('graphView:focus', { path: FOCUS_PATH })).toMatchObject({ ok: true, value: { path: FOCUS_PATH } })
     expect(surface.getSnapshot().item?.id).toBe(FOCUS_PATH)
-    expect(storeFor(GLOBAL_KEYS).get().config.filters.rules).toEqual([{ id: 'f0', query: `path:"${FOCUS_PATH}"`, exclude: false }])
+    expect(storeFor(GLOBAL_KEYS).get().config.filters).toMatchObject({ base: `path:"${FOCUS_PATH}"`, rules: [] })
     await mock.busUndo.at(-1)!.undo()
     expect(surface.getSnapshot().item?.id).toBe('Shelf Fungus.md')
     expect(storeFor(GLOBAL_KEYS).get()).toEqual(before)
@@ -701,7 +789,7 @@ describe('graph documents and surface state', () => {
 
 
 describe('local graph sidebar', () => {
-  it('has two bars, no color groups or create action, and independent persisted depth and arrows per graph', async () => {
+  it('has two bars, color groups, no create action, and independent persisted depth and arrows per graph', async () => {
     const mock = setup()
     await mock.api.settings.set('savedGraphs', [{ ...DEFAULT_CONFIG, name: 'Habitats', display: { ...DEFAULT_CONFIG.display, nodeSize: 2 } }])
     mock.emitState({ activePath: FOCUS_PATH })
@@ -709,19 +797,30 @@ describe('local graph sidebar', () => {
     await act(async () => {})
     expect(container.querySelectorAll('.graphview-namebar, .graphview-depthbar')).toHaveLength(2)
     expect(container.querySelector('.graphview-chipbar')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Color groups' })).toBeNull()
+    expect(container.querySelector('.graphview-graph-list')).toBeNull()
     expect(screen.queryByRole('button', { name: 'New graph' })).toBeNull()
     const menu = pickFromMenu(mock, 'graph:Habitats')
     fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Default graph' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Saved graph: Habitats' })).toBeTruthy())
     expect(menu.items().map((item) => item.id)).toEqual(['graph:', 'graph:Habitats'])
     expect(storeFor(LOCAL_KEYS).get().config.display.nodeSize).toBe(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Color groups' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add group' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Group 1 query' }), { target: { value: 'path:Moss/' } })
+    expect(storeFor(LOCAL_KEYS).get().config.colorGroups).toEqual([expect.objectContaining({ query: 'path:Moss/' })])
+    expect(storeFor(GLOBAL_KEYS).get().saved[0].colorGroups).toEqual([])
     const depth = screen.getByRole('slider', { name: 'Depth' })
     expect(depth).toHaveAttribute('max', '10')
     fireEvent.change(depth, { target: { value: '10' } })
     fireEvent.click(screen.getByRole('button', { name: 'Arrows' }))
     fireEvent.click(screen.getByRole('button', { name: 'Display' }))
-    expect(screen.queryByRole('switch', { name: 'Arrows' })).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Arrows' })).toBeChecked()
+    expect(container.querySelector('.graphview-legend')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Color groups' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Group 1 query' }), { target: { value: 'path:Fern' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Display' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Legend' }))
+    await waitFor(() => expect(container.querySelector('.graphview-legend-label')?.textContent).toBe('path:Fern'))
     await act(async () => { await mock.runBeforeUnload() })
     expect(storeFor(GLOBAL_KEYS).get().saved[0]).toMatchObject({ localDepth: 1, display: { showArrows: false } })
     expect(storeFor(LOCAL_KEYS).get().config).toMatchObject({ localDepth: 10, display: { showArrows: true } })
@@ -763,8 +862,9 @@ describe('saved graph deletion confirmation', () => {
     store.saveAs('Wetlands')
     render(React.createElement(GlobalGraph))
     const confirm = vi.spyOn(mock.api.ui, 'confirm').mockResolvedValueOnce(choice)
-    pickFromMenu(mock, 'delete')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Wetlands' })) })
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValueOnce(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Wetlands' }))
+    await act(async () => { await (menu.mock.lastCall![0] as UiMenuItem[]).find((item) => item.id === 'delete')!.onSelect!() })
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Delete graph?', message: expect.stringContaining('Wetlands'),
       actions: [{ label: 'Cancel', value: 'cancel', variant: 'ghost' }, { label: 'Delete', value: 'delete', variant: 'danger' }]
@@ -782,8 +882,9 @@ describe('saved graph deletion confirmation', () => {
     render(React.createElement(GlobalGraph))
     let resolve!: (value: string) => void
     vi.spyOn(mock.api.ui, 'confirm').mockImplementationOnce(() => new Promise(done => { resolve = done }))
-    pickFromMenu(mock, 'delete')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Wetlands' })) })
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValueOnce(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Wetlands' }))
+    await act(async () => { await (menu.mock.lastCall![0] as UiMenuItem[]).find((item) => item.id === 'delete')!.onSelect!() })
     expect(store.get().saved).toHaveLength(2)
     act(() => store.select('Canopy'))
     await act(async () => resolve('delete'))

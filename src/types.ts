@@ -38,12 +38,14 @@ export interface FilterRule {
   id: string
   /** Free-text + `tag:` / `path:` operators, `-` negates a token, quotes keep spaces. */
   query: string
-  /** Subtract the matches instead of starting from them. */
+  /** Take the matches away instead of adding them. */
   exclude: boolean
 }
 
 export interface FilterState {
-  /** Include rows are the base (none = the whole realm); exclude rows subtract from it. */
+  /** The query the graph starts from; '' is the whole realm. */
+  base: string
+  /** Read top to bottom: the first row that matches a file adds it or takes it away. What no row matches follows the base. */
   rules: FilterRule[]
   showTags: boolean
   showAttachments: boolean

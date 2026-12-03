@@ -411,6 +411,9 @@
                 },
                 "existingOnly": {
                   "type": "boolean"
+                },
+                "base": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false
@@ -572,6 +575,9 @@
                 },
                 "existingOnly": {
                   "type": "boolean"
+                },
+                "base": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false
@@ -735,6 +741,9 @@
                   },
                   "existingOnly": {
                     "type": "boolean"
+                  },
+                  "base": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false
@@ -907,6 +916,9 @@
                   },
                   "existingOnly": {
                     "type": "boolean"
+                  },
+                  "base": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false

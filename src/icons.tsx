@@ -31,6 +31,10 @@ export const Plus = (p: IconProps): ReactElement => (
   <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>
 )
 
+export const MoreHorizontal = (p: IconProps): ReactElement => (
+  <Svg {...p}><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></Svg>
+)
+
 export const Minus = (p: IconProps): ReactElement => (
   <Svg {...p}><path d="M5 12h14" /></Svg>
 )
@@ -101,11 +105,10 @@ export const Search = (p: IconProps): ReactElement => (
   <Svg {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Svg>
 )
 
+/** The Valley mark (Settings → General), filled where the other icons are outlined. */
 export const Realm = (p: IconProps): ReactElement => (
   <Svg {...p}>
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <circle cx="12" cy="12" r="3" />
-    <path d="M12 9V7M12 17v-2M9 12H7M17 12h-2" />
+    <path fill="currentColor" stroke="none" d="M4.5 2.82A72.9 72.9 0 0 1 19.5 2.82A2.9 2.9 0 0 1 21.85 6.87A72.9 72.9 0 0 1 14.36 19.99A2.9 2.9 0 0 1 9.64 19.99A72.9 72.9 0 0 1 2.15 6.87A2.9 2.9 0 0 1 4.5 2.82Z" />
   </Svg>
 )
 

@@ -1,7 +1,7 @@
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import { noteDocumentId, parseNoteDocumentId, type NoteDocument, type NoteDocumentSource } from '@valley/plugin-sdk'
 import type { ColorGroup, FilterState, GraphData, GraphEdge, GraphNode, SourceColorState } from './types'
-import { hasLiveRules, queryMatcher, rulesMatcher } from './filters'
+import { filtersMatcher, hasLiveFilters, queryMatcher } from './filters'
 import { paletteRef, runtimePaletteSnapshot } from '@valley/plugin-sdk/palette'
 
 export function graphPluginSources(sources: readonly NoteDocumentSource[]): NoteDocumentSource[] {
@@ -193,8 +193,8 @@ function projectGraph(
 
   // Apply the text/tag/path filter rules (keeps a node only if it matches).
   let list = [...nodes.values()]
-  if (hasLiveRules(filters.rules)) {
-    const matches = rulesMatcher(filters.rules)
+  if (hasLiveFilters(filters)) {
+    const matches = filtersMatcher(filters)
     list = list.filter((n) => n.kind === 'tag' || matches(n))
   }
 

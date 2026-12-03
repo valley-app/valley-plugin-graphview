@@ -57,22 +57,27 @@ describe('mergeConfig', () => {
   })
 
   it('carries a pre-1.3 single query over as one include rule', () => {
-    expect(mergeConfig({ filters: { query: 'path:Fungi/' } }).filters.rules).toEqual([
-      { id: 'f0', query: 'path:Fungi/', exclude: false }
-    ])
-    expect(mergeConfig({ filters: { query: '' } }).filters.rules).toEqual([])
-    expect(mergeConfig({ filters: { query: '   ' } }).filters.rules).toEqual([])
+    expect(mergeConfig({ filters: { query: 'path:Fungi/' } }).filters).toMatchObject({ base: 'path:Fungi/', rules: [] })
+    expect(mergeConfig({ filters: { query: '' } }).filters).toMatchObject({ base: '', rules: [] })
+    expect(mergeConfig({ filters: { query: '   ' } }).filters).toMatchObject({ base: '', rules: [] })
   })
 
   it('normalizes filter rules', () => {
     const merged = mergeConfig({
       filters: { rules: [{ query: 'a' }, 'junk', { id: 'f9', exclude: 'yes' }, { id: 'f8', exclude: true }] }
     })
-    expect(merged.filters.rules).toEqual([
-      { id: 'f0', query: 'a', exclude: false },
-      { id: 'f9', query: '', exclude: false },
-      { id: 'f8', query: '', exclude: true }
-    ])
+    // Without a base the first include becomes it, and the exclusions, which always won, go to the top.
+    expect(merged.filters).toMatchObject({ base: 'a', rules: [
+      { id: 'f8', query: '', exclude: true },
+      { id: 'f9', query: '', exclude: false }
+    ] })
+    const rules = [{ id: 'a', query: 'x', exclude: false }, { id: 'a', query: 'y', exclude: true }, { id: '', query: 'z', exclude: false }]
+    expect(mergeConfig({ filters: { base: '', rules } }).filters).toMatchObject({ base: '', rules: [
+      { id: 'a', query: 'x', exclude: false }, { id: 'a-2', query: 'y', exclude: true }, { id: 'f2', query: 'z', exclude: false }
+    ] })
+    expect(mergeConfig({ filters: { rules } }).filters).toMatchObject({ base: 'x', rules: [
+      { id: 'a-2', query: 'y', exclude: true }, { id: 'f2', query: 'z', exclude: false }
+    ] })
   })
 
   it('normalizes color groups', () => {

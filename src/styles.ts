@@ -22,7 +22,6 @@ const CSS = `
 }
 
 .graphview-query .search-field > .search-field-action,
-.graphview-namebar .search-field > .search-field-action,
 .graphview-new {
   box-sizing: border-box;
   padding: 3px;
@@ -53,7 +52,7 @@ const CSS = `
 .graphview-find { display:flex; flex:1 1 auto; width:100%; min-width:0; }
 .graphview-find-count { flex:0 0 auto; font-size:0.6875rem; font-variant-numeric:tabular-nums; color:var(--search-field-placeholder); }
 
-/* Workspace color legend. */
+/* Color legend of the workspace and the local graph. */
 .graphview-legend { position:absolute; left:var(--space-3); bottom:var(--space-3); z-index:1; display:flex; flex-direction:column; gap:3px;
   max-width:min(260px, 45%); max-height:45%; overflow:auto; box-sizing:border-box; padding:6px 8px;
   border:1px solid var(--border-light); border-radius:var(--radius-sm); background:var(--container-color-alt);
@@ -78,6 +77,41 @@ const CSS = `
   padding:10px; }
 .graphview-section-label { font-size:0.6875rem; font-weight:700; letter-spacing:.03em; text-transform:uppercase;
   color:var(--text-secondary); }
+.graphview-section-head { display:flex; align-items:center; gap:8px; min-height:24px; }
+.graphview-section-head .graphview-section-label { flex:1 1 auto; min-width:0; }
+.graphview-current { display:inline-flex; min-width:0; max-width:60%; padding:2px 6px; margin-right:-6px; border:none; border-radius:var(--radius-sm);
+  background:transparent; color:var(--text-secondary); font:inherit; font-size:0.75rem; cursor:pointer; }
+.graphview-current:hover { background:var(--hover-bg); color:var(--text-color); }
+.graphview-current-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ---- the Graphs list ------------------------------------------------------ */
+.graphview-graphs { display:flex; flex-direction:column; gap:6px; }
+.graphview-graph-list { display:flex; flex-direction:column; gap:1px; margin:0 -6px; padding:0; list-style:none; }
+.graphview-graph { display:flex; align-items:center; gap:6px; min-width:0; min-height:30px; padding-right:8px;
+  border-radius:var(--radius-sm); }
+.graphview-graph:hover { background:var(--hover-bg); }
+.graphview-graph[data-reorder-active='true'] { opacity:0.5; }
+.graphview-graph.active { background:var(--accent-tint-bg); }
+.graphview-graph-name { display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; min-height:30px; padding:0 0 0 8px;
+  border:none; background:transparent; color:var(--text-color); font:inherit; font-size:0.8125rem; text-align:left; }
+button.graphview-graph-name { cursor:pointer; }
+div.graphview-graph-name { flex-wrap:wrap; }
+.graphview-section-head .graphview-new { margin-right:-5px; }
+.graphview-graph-name svg { flex:0 0 auto; width:15px; height:15px; color:var(--text-secondary); }
+.graphview-graph.active .graphview-graph-name, .graphview-graph.active .graphview-graph-name svg { color:var(--title-color); }
+.graphview-graph-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.graphview-graph-input { flex:1 1 auto; min-width:0; width:0; height:22px; padding:0 6px; margin-left:-6px; border:1px solid var(--border-light);
+  border-radius:var(--radius-sm); background:var(--container-color-alt); color:var(--text-color); font:inherit; outline:none; }
+.graphview-graph-input:focus { border-color:var(--accent-color); }
+.graphview-graph-input[aria-invalid='true'] { border-color:var(--danger-tint-text); }
+.graphview-graph-error { flex:0 0 100%; padding:0 0 6px 23px; color:var(--danger-tint-text); font-size:0.6875rem; line-height:1.35; }
+/* ⋯ takes the count's place, so a row never changes its width. */
+.graphview-graph-more { display:none; place-items:center; flex:0 0 auto; width:22px; height:22px; margin-right:-4px; padding:0; border:none;
+  border-radius:var(--radius-sm); background:transparent; color:var(--text-secondary); cursor:pointer; }
+.graphview-graph-more svg { width:14px; height:14px; }
+.graphview-graph:hover > .graphview-graph-more, .graphview-graph:focus-within > .graphview-graph-more { display:grid; }
+.graphview-graph:hover > .graphview-count, .graphview-graph:focus-within > .graphview-count { display:none; }
+.graphview-graph-more:hover, .graphview-graph-more:focus-visible { background:var(--hover-bg); color:var(--text-color); }
 /* Groups a block inside a section (Forces under Display) — a divider, not a header. */
 .graphview-subsection-label { margin-top:4px; padding-top:10px; border-top:1px solid var(--border-light);
   font-size:0.6875rem; font-weight:700; letter-spacing:.03em; text-transform:uppercase;
@@ -104,15 +138,26 @@ const CSS = `
 .graphview-slider::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:10px; height:10px;
   border-radius:50%; background:var(--accent-color); margin-top:2px; }
 
-/* Query rows: the base ("Whole realm" until narrowed), exclusions and color
-   groups. The flex cell sizes the full-width shared field beside its siblings. */
+/* Query rows: filters and color groups. The flex cell sizes the full-width shared field beside its siblings. */
 .graphview-group { display:flex; align-items:center; gap:6px; }
 .graphview-query { display:flex; flex:1 1 auto; min-width:0; }
+/* The main row: what the graph starts from, always on top and never moved. */
+.graphview-base .search-field-icon { color:var(--title-color); }
 .graphview-base[data-empty='true'] { --search-field-placeholder:var(--search-field-text); }
+.graphview-sign { display:grid; place-items:center; flex:0 0 auto; width:20px; height:20px; margin-left:-3px; padding:0; border:none;
+  border-radius:var(--radius-sm); background:transparent; color:var(--title-color); cursor:pointer; }
+.graphview-sign svg { width:14px; height:14px; }
+.graphview-sign:hover, .graphview-sign:focus-visible { background:var(--hover-bg); }
+.graphview-filter[data-exclude='true'] .graphview-sign { color:var(--text-secondary); }
 .graphview-count { flex:0 0 auto; font-size:0.6875rem; font-variant-numeric:tabular-nums; color:var(--text-tertiary); }
-.graphview-color-group { position:relative; transition:box-shadow var(--duration-fast) var(--ease-out); }
-.graphview-color-group[data-reorder-over='true'][data-drop-position='before'] { box-shadow:0 -2px 0 var(--accent-color); }
-.graphview-color-group[data-reorder-over='true'][data-drop-position='after'] { box-shadow:0 2px 0 var(--accent-color); }
+/* The app's drop marker: a line with a knob on its left, between two rows. */
+.graphview-sortable { --graphview-row-gap:10px; position:relative; }
+.graphview-graph.graphview-sortable { --graphview-row-gap:1px; }
+.graphview-sortable[data-reorder-over='true'][data-drop-position]::before { content:''; position:absolute; z-index:2; left:0; right:0;
+  height:var(--drop-knob); margin-top:var(--drop-indicator-inset); margin-bottom:var(--drop-indicator-inset);
+  background:var(--drop-indicator-fill); pointer-events:none; }
+.graphview-sortable[data-drop-position='before']::before { top:calc((var(--graphview-row-gap) + var(--drop-line)) / -2); }
+.graphview-sortable[data-drop-position='after']::before { bottom:calc((var(--graphview-row-gap) + var(--drop-line)) / -2); }
 .graphview-group-handle { display:grid; place-items:center; flex:0 0 auto; width:20px; height:26px; padding:0;
   border:none; border-radius:var(--radius-sm); background:none; color:var(--text-tertiary); cursor:grab; }
 .graphview-group-handle:hover, .graphview-group-handle:focus-visible { background:var(--hover-bg); color:var(--text-color); }
@@ -126,13 +171,10 @@ const CSS = `
 .graphview-alert { flex:0 0 auto; margin:0; padding:var(--space-2) var(--space-3); overflow-wrap:anywhere; }
 
 /* ---- the graph name row -------------------------------------------------- */
-/* One 38px row under the panel header, with its own separator. Naming swaps
-   the name button for an input inside the same field frame. */
+/* The local graph's first row. */
 .graphview-namebar { border-bottom:1px solid var(--border-light); }
 .graphview-name-cell { display:flex; flex:1 1 auto; min-width:0; }
 .graphview-name-field { cursor:pointer; text-align:left; -webkit-app-region:no-drag; }
-div.graphview-name-field { cursor:text; }
-.graphview-name-field[data-invalid='true'] { --search-field-border:var(--danger-tint-text); --search-field-border-hover:var(--danger-tint-text); --search-field-focus:var(--danger-tint-text); }
 .graphview-name-text { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .graphview-name-field[data-default='true'] .graphview-name-text { color:var(--text-secondary); }
 .graphview-new { flex:0 0 auto; }

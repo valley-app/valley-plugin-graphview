@@ -33,7 +33,7 @@ export const DEFAULT_CONFIG: GraphConfig = {
     orphans: paletteRef('gray'),
     plugins: {}
   },
-  filters: { rules: [], showTags: false, showAttachments: false, showOrphans: true, existingOnly: false },
+  filters: { base: '', rules: [], showTags: false, showAttachments: false, showOrphans: true, existingOnly: false },
   colorGroups: [],
   display: { showArrows: false, nodeSize: 1.2, linkThickness: 0.7, textFade: 0.2, showLegend: false },
   forces: { center: 0.4, repel: 1.3, link: 0.5, linkDistance: 135 },
@@ -51,22 +51,28 @@ function steppedNumber(value: unknown, fallback: number, min: number, max: numbe
 }
 
 /**
- * Filter rows, from either shape: the current `rules` array, or the single
- * `query` string every config written before 1.3 stored — that one becomes one
- * include row, so an upgrade never silently drops a filter.
+ * The base and the filter rows, from every shape that was stored. Settings
+ * without a base come from before 2.3: their include rows were the base, and
+ * exclusions always won — so the first include becomes the base, and the other
+ * includes add to it below the exclusions. The single `query` string every
+ * config written before 1.3 stored becomes the base.
  */
-function mergeRules(f: Record<string, unknown>): FilterRule[] {
-  if (Array.isArray(f.rules)) {
-    return f.rules.filter(isRecord).map((r, i) => ({
-      id: typeof r.id === 'string' ? r.id : `f${i}`,
-      query: typeof r.query === 'string' ? r.query : '',
-      exclude: r.exclude === true
-    }))
+function mergeBase(f: Record<string, unknown>): { base: string; rules: FilterRule[] } {
+  const ids = new Set<string>()
+  const rules = (Array.isArray(f.rules) ? f.rules : []).filter(isRecord).map((r, i) => {
+    const wanted = typeof r.id === 'string' && r.id ? r.id : `f${i}`
+    let id = wanted
+    for (let suffix = 2; ids.has(id); suffix++) id = `${wanted}-${suffix}`
+    ids.add(id)
+    return { id, query: typeof r.query === 'string' ? r.query : '', exclude: r.exclude === true }
+  })
+  if (typeof f.base === 'string') return { base: f.base, rules }
+  if (!Array.isArray(f.rules)) return { base: typeof f.query === 'string' ? f.query.trim() : '', rules: [] }
+  const first = rules.find((rule) => !rule.exclude && rule.query.trim())
+  return {
+    base: first?.query ?? '',
+    rules: [...rules.filter((rule) => rule.exclude), ...rules.filter((rule) => !rule.exclude && rule !== first)]
   }
-  if (typeof f.query === 'string' && f.query.trim()) {
-    return [{ id: 'f0', query: f.query, exclude: false }]
-  }
-  return []
 }
 
 /** Merge a stored partial config over the defaults. */
@@ -92,7 +98,7 @@ export function mergeConfig(raw: unknown): GraphConfig {
         .sort(([a], [b]) => a.localeCompare(b)))
     },
     filters: {
-      rules: mergeRules(f),
+      ...mergeBase(f),
       showTags: typeof f.showTags === 'boolean' ? f.showTags : d.filters.showTags,
       showAttachments: typeof f.showAttachments === 'boolean' ? f.showAttachments : d.filters.showAttachments,
       showOrphans: typeof f.showOrphans === 'boolean' ? f.showOrphans : d.filters.showOrphans,

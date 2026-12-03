@@ -1,5 +1,5 @@
 import type { IndexEntry } from '@valley/plugin-sdk/types'
-import type { FilterRule, GraphNode } from './types'
+import type { FilterRule, FilterState, GraphNode } from './types'
 
 interface Token {
   negate: boolean
@@ -78,28 +78,38 @@ export function matchQuery(node: QueryTarget, query: string): boolean {
 /** A rule with nothing typed in it filters nothing — a half-written row must not empty the graph. */
 const isLive = (rule: FilterRule): boolean => rule.query.trim().length > 0
 
-/** True when at least one rule would actually narrow the graph. */
-export function hasLiveRules(rules: readonly FilterRule[]): boolean {
-  return rules.some(isLive)
+type BaseAndRules = Pick<FilterState, 'base' | 'rules'>
+
+/** True when the base or a row would actually change what the graph shows. */
+export function hasLiveFilters({ base, rules }: BaseAndRules): boolean {
+  return Boolean(base.trim()) || rules.some(isLive)
 }
 
+interface LiveRule { id: string; exclude: boolean; matches: (node: QueryTarget) => boolean }
+
+const liveRules = (rules: readonly FilterRule[]): LiveRule[] =>
+  rules.filter(isLive).map((rule) => ({ id: rule.id, exclude: rule.exclude, matches: queryMatcher(rule.query) }))
+
 /**
- * Include rows are the base — OR-ed, and none means the whole realm — then
- * exclude rows are subtracted. Tokens inside one row still AND, so
+ * The graph starts from its base — the whole realm unless the base names less.
+ * The rows read top to bottom and the first that matches adds or takes away, so
+ * on a collision the higher row wins. Tokens inside one row still AND, so
  * `tag:#x -draft` keeps its meaning as a single row.
  */
-export function rulesMatcher(rules: readonly FilterRule[]): (node: QueryTarget) => boolean {
-  const live = rules.filter(isLive)
-  const includes = live.filter((r) => !r.exclude).map((r) => queryMatcher(r.query))
-  const excludes = live.filter((r) => r.exclude).map((r) => queryMatcher(r.query))
-  return (node) => (!includes.length || includes.some((match) => match(node))) && !excludes.some((match) => match(node))
+export function filtersMatcher({ base, rules }: BaseAndRules): (node: QueryTarget) => boolean {
+  const start = queryMatcher(base)
+  const live = liveRules(rules)
+  return (node) => {
+    const winner = live.find((rule) => rule.matches(node))
+    return winner ? !winner.exclude : start(node)
+  }
 }
 
 export interface FilterCounts {
-  /** Files the base holds before anything is subtracted. */
+  /** Files of the base. */
   base: number
-  /** Files of the base each live exclusion removes, by rule id. */
-  excluded: Record<string, number>
+  /** Files each live row adds or takes away, compared with the rows below it and the base, by rule id. */
+  changed: Record<string, number>
 }
 
 const entryTarget = (entry: IndexEntry): QueryTarget => ({
@@ -108,20 +118,28 @@ const entryTarget = (entry: IndexEntry): QueryTarget => ({
   tags: entry.tags ?? []
 })
 
-/** Realm files in the filter base and removed by each exclusion — tags,
- *  unresolved links and plugin items are not files, so they are not counted. */
-export function filterCounts(entries: readonly IndexEntry[], rules: readonly FilterRule[], showAttachments: boolean): FilterCounts {
-  const live = rules.filter(isLive)
-  const includes = live.filter((r) => !r.exclude).map((r) => queryMatcher(r.query))
-  const excludes = live.filter((r) => r.exclude).map((r) => [r.id, queryMatcher(r.query)] as const)
-  const excluded: Record<string, number> = Object.fromEntries(excludes.map(([id]) => [id, 0]))
-  let base = 0
+const isCounted = (entry: IndexEntry, showAttachments: boolean): boolean =>
+  entry.kind !== 'view' && entry.kind !== 'other' && (entry.kind !== 'asset' || showAttachments)
+
+/** Realm files of the base and what each row changes — tags, unresolved links
+ *  and plugin items are not files, so they are not counted. */
+export function filterCounts(entries: readonly IndexEntry[], { base, rules }: BaseAndRules, showAttachments: boolean): FilterCounts {
+  const start = queryMatcher(base)
+  const live = liveRules(rules)
+  const counts: FilterCounts = { base: 0, changed: Object.fromEntries(live.map(({ id }) => [id, 0])) }
   for (const entry of entries) {
-    if (entry.kind === 'view' || entry.kind === 'other' || (entry.kind === 'asset' && !showAttachments)) continue
+    if (!isCounted(entry, showAttachments)) continue
     const target = entryTarget(entry)
-    if (includes.length && !includes.some((match) => match(target))) continue
-    base++
-    for (const [id, match] of excludes) if (match(target)) excluded[id]++
+    const inBase = start(target)
+    if (inBase) counts.base++
+    const [winner, next] = live.filter((rule) => rule.matches(target))
+    if (winner && (next ? !next.exclude : inBase) === winner.exclude) counts.changed[winner.id]++
   }
-  return { base, excluded }
+  return counts
+}
+
+/** Realm files the base and the rows leave in the graph. */
+export function shownFiles(entries: readonly IndexEntry[], filters: BaseAndRules, showAttachments: boolean): number {
+  const matches = filtersMatcher(filters)
+  return entries.filter((entry) => isCounted(entry, showAttachments) && matches(entryTarget(entry))).length
 }

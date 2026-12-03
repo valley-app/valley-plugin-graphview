@@ -6,10 +6,10 @@ import { GraphNameBar } from './PresetBar'
 import { storeFor, useGraphPresets } from './presets'
 import { useActivePath, useGraphProjection, useIndexEntries, useNoteDocuments } from './useGraph'
 import { GLOBAL_KEYS, LOCAL_KEYS } from './settings'
-import { usePins } from './GlobalGraph'
+import { GraphLegend, usePins } from './GlobalGraph'
 import { uiText } from './localization'
 import type { CSSProperties } from 'react'
-import { Eye, Filter, LinkDirection } from './icons'
+import { Eye, Filter, Groups, LinkDirection } from './icons'
 import { patchGraphSurface, useGraphSurface } from './surfaces'
 
 /**
@@ -34,13 +34,13 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
     select: (name: string) => storeFor(LOCAL_KEYS).select(name, globalPresets.saved.find((graph) => graph.name === name))
   }
   const { config } = presets
-  const localSection = section === 'groups' ? null : section
+  const localSection = section === 'graphs' ? null : section
   const { pins, togglePin, unpinAll } = usePins(LOCAL_KEYS)
   // Collapsed by default: at sidebar width the canvas needs every pixel.
 
   // The local graph ignores the filter rules; the neighborhood always builds from
   // existing links and orphan-dropping happens implicitly via the BFS.
-  const filters = React.useMemo(() => ({ ...config.filters, rules: [], showOrphans: true }), [config.filters])
+  const filters = React.useMemo(() => ({ ...config.filters, base: '', rules: [], showOrphans: true }), [config.filters])
   const full = useGraphProjection(entries, filters, documents, config.plugins, config.colorGroups, config.sourceColors, sources)
   const data = React.useMemo(
     () => (activePath ? localSubgraph(full, activePath, Math.max(1, config.localDepth)) : { nodes: [], edges: [] }),
@@ -55,9 +55,9 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
   return (
     <div className="graphview-panel">
       <div className="graphview-local-controls">
-        <GraphNameBar presets={choices} selectionOnly actions={(
+        <GraphNameBar presets={choices} actions={(
           <>
-            {([{ id: 'filters', Icon: Filter, label: uiText('auto.96e578211aa2') }, { id: 'display', Icon: Eye, label: uiText('auto.574ff9b0c49c') }] as const).map(({ id, Icon, label }) => (
+            {([{ id: 'filters', Icon: Filter, label: uiText('auto.96e578211aa2') }, { id: 'groups', Icon: Groups, label: uiText('graph.groups') }, { id: 'display', Icon: Eye, label: uiText('auto.574ff9b0c49c') }] as const).map(({ id, Icon, label }) => (
               <button key={id} type="button" className={`graphview-chip${localSection === id ? ' active' : ''}`} aria-label={label} title={label} aria-pressed={localSection === id} onClick={() => patchGraphSurface('right_sidebar', { section: localSection === id ? null : id })}><Icon /></button>
             ))}
           </>
@@ -74,21 +74,24 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
           config={config}
           onChange={presets.apply}
           hideTabs
-          hideArrows
           hideRules
+          legend
         />
       </div>
-      {!activePath ? <div className="graphview-stage"><div className="graphview-empty">{uiText('auto.c9cc088c8d97')}</div></div> : <GraphCanvas
-        data={data}
-        config={config}
-        centerId={activePath}
-        centerFit
-        emptyText={full.nodes.some((node) => node.id === activePath) ? undefined : uiText('graph.local.notInGraph')}
-        onOpen={onOpen}
-        pins={pins}
-        onTogglePin={togglePin}
-        onUnpinAll={unpinAll}
-      />}
+      {!activePath ? <div className="graphview-stage"><div className="graphview-empty">{uiText('auto.c9cc088c8d97')}</div></div> : <div className="graphview-stage">
+        <GraphCanvas
+          data={data}
+          config={config}
+          centerId={activePath}
+          centerFit
+          emptyText={full.nodes.some((node) => node.id === activePath) ? undefined : uiText('graph.local.notInGraph')}
+          onOpen={onOpen}
+          pins={pins}
+          onTogglePin={togglePin}
+          onUnpinAll={unpinAll}
+        />
+        <GraphLegend config={config} data={data} sources={sources} />
+      </div>}
     </div>
   )
 }

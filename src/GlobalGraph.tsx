@@ -5,7 +5,7 @@ import { findMatches, graphPluginColors, graphPluginSources } from './graphModel
 export { findMatches } from './graphModel'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphControls } from './GraphControls'
-import { GraphNameBar } from './PresetBar'
+import { GraphList } from './GraphList'
 import { GraphTabHeader } from './GraphTabHeader'
 import { useGraphPresets } from './presets'
 import { useGraphProjection, useIndexEntries, useNoteDocuments } from './useGraph'
@@ -47,13 +47,13 @@ export function usePins(keys: PresetKeys): {
 }
 
 /**
- * Left-sidebar panel: settings only — the panel header, the row naming the
- * active saved graph, and the Filters / Color groups / Display controls. The
+ * Left-sidebar panel: settings only — the panel header and the Graphs /
+ * Filters / Color groups / Display controls. The
  * graph itself renders in the workspace tab; both share one store, so changes
  * here update an open tab live.
  *
  * The header is the shared `panel-header`/`panel-title` every left-sidebar
- * panel wears; saved graphs live in the row below it, never in the header.
+ * panel wears; saved graphs live in the Graphs section, never in the header.
  */
 export const GlobalGraph = (): ReturnType<typeof React.createElement> => {
   const presets = useGraphPresets(GLOBAL_KEYS)
@@ -74,13 +74,14 @@ export const GlobalGraph = (): ReturnType<typeof React.createElement> => {
           />
         </div>
       </div>
-      <GraphNameBar presets={presets} />
       <div className="graphview-settings">
         <GraphControls
           section={section}
           onSection={(next) => patchGraphSurface('left_sidebar', { section: next ?? section })}
           config={presets.config}
           onChange={presets.apply}
+          graphs={<GraphList presets={presets} />}
+          graphName={presets.active || uiText('graph.default')}
           legend
         />
       </div>
@@ -107,6 +108,21 @@ export function legendItems(config: GraphConfig, data: GraphData, sources: reado
     if (shown((node) => node.documentRef?.pluginId === source.pluginId, color)) items.push({ key: `plugin:${source.pluginId}`, label: source.label, color })
   }
   return items
+}
+
+export const GraphLegend = ({ config, data, sources }: { config: GraphConfig; data: GraphData; sources: readonly NoteDocumentSource[] }): ReturnType<typeof React.createElement> | null => {
+  const items = React.useMemo(() => (config.display.showLegend ? legendItems(config, data, sources) : []), [config, data, sources])
+  if (!items.length) return null
+  return (
+    <div className="graphview-legend" role="list" aria-label={uiText('graph.legend')}>
+      {items.map((item) => (
+        <div className="graphview-legend-item" role="listitem" key={item.key} title={item.label}>
+          <span className="graphview-legend-dot" style={{ background: readPaletteColor(item.color) }} />
+          <span className="graphview-legend-label">{item.label}</span>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /**
@@ -136,8 +152,6 @@ export const GlobalGraphTab = (): ReturnType<typeof React.createElement> => {
   const matches = React.useMemo(() => findMatches(data, query), [data, query])
   const highlightIds = React.useMemo(() => (query.trim() ? new Set(matches) : null), [matches, query])
 
-  const legend = React.useMemo(() => (config.display.showLegend ? legendItems(config, data, sources) : []), [config, data, sources])
-
   return (
     <div className="graphview-panel graphview-panel-tab">
       <GraphTabHeader name={presets.active} />
@@ -157,16 +171,7 @@ export const GlobalGraphTab = (): ReturnType<typeof React.createElement> => {
           focusId={focusId && data.nodes.some((node) => node.id === focusId) ? focusId : null}
           focusRun={focusRun}
         />
-        {legend.length ? (
-          <div className="graphview-legend" role="list" aria-label={uiText('graph.legend')}>
-            {legend.map((item) => (
-              <div className="graphview-legend-item" role="listitem" key={item.key} title={item.label}>
-                <span className="graphview-legend-dot" style={{ background: readPaletteColor(item.color) }} />
-                <span className="graphview-legend-label">{item.label}</span>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <GraphLegend config={config} data={data} sources={sources} />
       </div>
     </div>
   )

@@ -51,7 +51,7 @@ interface SurfaceState { views: Map<SlotId, GraphView>; listeners: Set<() => voi
 function state(): SurfaceState { return api.runtime.getOrCreate('graphView.surfaces', () => ({ views: new Map(), listeners: new Set() })) }
 function view(surface: SlotId): GraphView {
   let value = state().views.get(surface)
-  if (!value) { value = { centerId: null, section: surface === 'left_sidebar' ? 'filters' : null, animationRun: 0, search: '', focusId: null, focusRun: 0 }; state().views.set(surface, value) }
+  if (!value) { value = { centerId: null, section: surface === 'left_sidebar' ? 'graphs' : null, animationRun: 0, search: '', focusId: null, focusRun: 0 }; state().views.set(surface, value) }
   return value
 }
 function notify(): void { state().listeners.forEach((listener) => listener()) }
@@ -245,13 +245,18 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
       const state = { preset: presets.active, section: current.section } as unknown as PluginLinkState
       return { title: title(surface), view: state, ...(centerId ? { item: { id: centerId, title: entry?.title || centerId, state: { ...state, centerId } } } : {}), actions: graphSurfaceActions(entry?.relPath ?? null, surface === 'right_sidebar') }
     },
-    restore: async (raw) => {
+    restore: async (raw, _instanceId, options) => {
       assertActive()
       const store = storeFor(keysFor(surface))
       const centerId = await validateCenter(raw.centerId, index)
       assertActive()
-      if (typeof raw.preset === 'string' && raw.preset && !store.get().saved.some((preset) => preset.name === raw.preset)) throw new Error(uiText('surface.unavailable'))
-      if (raw.preset !== undefined) store.select(String(raw.preset))
+      // The active graph is saved with the settings. A resume that arrives with the tab it
+      // opens must not undo the graph that was just picked in the list.
+      if (raw.preset !== undefined && !options?.background) {
+        const preset = String(raw.preset)
+        if (preset && !store.get().saved.some((saved) => saved.name === preset)) throw new Error(uiText('surface.unavailable'))
+        store.select(preset)
+      }
       patchGraphSurface(surface, { centerId, section: GRAPH_SECTIONS.includes(raw.section as GraphSection) ? raw.section as GraphSection : null })
     }
   }, { stateSchema: bookmarkStateSchema, itemStateSchema: { ...bookmarkStateSchema, required: [...bookmarkStateSchema.required, "centerId"] }, description: snapshot => String(snapshot.view.preset || uiText('bookmark.view')) })))

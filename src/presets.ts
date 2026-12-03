@@ -17,17 +17,21 @@ export interface GraphPresets {
   saved: SavedGraph[]
   /** Name of the active saved graph ('' = the Default graph). */
   active: string
+  /** Config of the Default graph. */
+  defaultConfig: GraphConfig
   select: (name: string) => void
   /** Localized reason a name cannot be used, or '' when it can. */
-  nameError: (name: string, renaming?: boolean) => string
+  nameError: (name: string, current: string) => string
   /** New whole-realm graph, selected. Undoable. */
   create: (name: string) => boolean
-  /** Copy of the active graph under a new name, selected. Undoable. */
-  duplicate: (name: string) => boolean
-  /** Rename the active graph; naming the Default graph saves it and resets Default. Undoable. */
-  rename: (next: string) => boolean
-  /** Delete the active named graph and fall back to Default. Undoable. */
-  remove: () => void
+  /** Copy of a graph ('' = the Default graph) under a free name, selected; returns that name. Undoable. */
+  duplicate: (name: string) => string
+  /** Rename a saved graph. Undoable. */
+  rename: (name: string, next: string) => boolean
+  /** Put the saved graphs in this order. Undoable. */
+  reorder: (names: readonly string[]) => void
+  /** Delete a saved graph; deleting the active one falls back to Default. Undoable. */
+  remove: (name: string) => void
 }
 
 const stripName = (preset: SavedGraph): GraphConfig => {
@@ -213,8 +217,20 @@ export class PresetStore {
     return this.add(name, freshConfig())
   }
 
-  duplicate(name: string): boolean {
-    return this.add(name, structuredClone(this.get().config))
+  /** A free name for a copy of `name`: "Habitats copy", then "Habitats copy 2", … */
+  copyName(name: string): string {
+    const base = uiText('graph.copyName', { p0: name || uiText('graph.default') })
+    let free = base
+    for (let suffix = 2; this.nameError(free, ''); suffix++) free = `${base} ${suffix}`
+    return free
+  }
+
+  duplicate(name: string): string {
+    const { active, config, saved, defaultConfig } = this.get()
+    const source = name === active ? config : name ? saved.find((s) => s.name === name) : defaultConfig
+    if (!source) return ''
+    const copy = this.copyName(name)
+    return this.add(copy, structuredClone(mergeConfig(source))) ? copy : ''
   }
 
   /** Save the live config under a (new or existing) name and select it. */
@@ -229,17 +245,6 @@ export class PresetStore {
     this.write(this.keys.saved, this.keys.active)
   }
 
-  renameActive(next: string): boolean {
-    const trimmed = next.trim()
-    const { saved, active, config } = this.get()
-    if (active) return this.renameGraph(active, trimmed)
-    if (this.nameError(trimmed, '')) return false
-    this.flush()
-    this.set({ saved: [...saved, { ...config, name: trimmed }], active: trimmed, defaultConfig: freshConfig() })
-    this.write(this.keys.config, this.keys.saved, this.keys.active)
-    return true
-  }
-
   renameGraph(name: string, next: string): boolean {
     const trimmed = next.trim()
     const { saved, active } = this.get()
@@ -251,9 +256,15 @@ export class PresetStore {
     return true
   }
 
-  deleteActive(): boolean {
-    const { active } = this.get()
-    return Boolean(active) && this.deleteGraph(active)
+  reorder(names: readonly string[]): boolean {
+    const { saved } = this.get()
+    const at = (name: string): number => names.includes(name) ? names.indexOf(name) : names.length
+    const next = [...saved].sort((a, b) => at(a.name) - at(b.name))
+    if (next.every((graph, index) => graph === saved[index])) return false
+    this.flush()
+    this.set({ saved: next })
+    this.write(this.keys.saved)
+    return true
   }
 
   deleteGraph(name: string): boolean {
@@ -310,17 +321,23 @@ export function useGraphPresets(keys: PresetKeys): GraphPresets {
   const [, force] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => store.subscribe(force), [store])
 
-  const { config, saved, active } = store.get()
+  const { config, saved, active, defaultConfig } = store.get()
   return {
     config,
     saved,
     active,
+    defaultConfig,
     apply: (next) => store.apply(next),
     select: (name) => store.select(name),
-    nameError: (name, renaming = false) => store.nameError(name, renaming ? active : ''),
+    nameError: (name, current) => store.nameError(name, current),
     create: (name) => store.undoable(uiText('graph.undo.create', { p0: name.trim() }), () => store.create(name)),
-    duplicate: (name) => store.undoable(uiText('graph.undo.create', { p0: name.trim() }), () => store.duplicate(name)),
-    rename: (next) => store.undoable(uiText('graph.undo.rename', { p0: next.trim() }), () => store.renameActive(next)),
-    remove: () => { store.undoable(uiText('graph.undo.delete', { p0: active }), () => store.deleteGraph(active)) }
+    duplicate: (name) => {
+      let copy = ''
+      store.undoable(uiText('graph.undo.create', { p0: store.copyName(name) }), () => Boolean(copy = store.duplicate(name)))
+      return copy
+    },
+    rename: (name, next) => next.trim() === name || store.undoable(uiText('graph.undo.rename', { p0: next.trim() }), () => store.renameGraph(name, next)),
+    reorder: (names) => { store.undoable(uiText('graph.undo.reorder'), () => store.reorder(names)) },
+    remove: (name) => { store.undoable(uiText('graph.undo.delete', { p0: name }), () => store.deleteGraph(name)) }
   }
 }

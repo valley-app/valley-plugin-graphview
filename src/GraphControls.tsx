@@ -6,22 +6,24 @@ import type { ColorGroup, FilterRule, FilterState, GraphConfig, GraphSourcePlugi
 import { graphPluginColors, graphPluginSources } from './graphModel'
 import { QUERY_PLACEHOLDER, filterCounts } from './filters'
 import { uiText } from './localization'
-import { Eye, Filter, GripVertical, Groups, Minus, Realm, X } from './icons'
+import { Eye, Filter, GraphIcon, GripVertical, Groups, Minus, Plus, Realm, X } from './icons'
 import { useIndexEntries, useNoteDocuments } from './useGraph'
 import { nextPaletteColor, runtimePaletteSnapshot, subscribeRuntimePalette } from '@valley/plugin-sdk/palette'
 
-export type GraphSection = 'filters' | 'groups' | 'display'
+export type GraphSection = 'graphs' | 'filters' | 'groups' | 'display'
 
-export const GRAPH_SECTIONS: readonly GraphSection[] = ['filters', 'groups', 'display']
+export const GRAPH_SECTIONS: readonly GraphSection[] = ['graphs', 'filters', 'groups', 'display']
 
 const SECTIONS: { id: GraphSection; icon: (p: { className?: string }) => ReactElement }[] = [
+  { id: 'graphs', icon: GraphIcon },
   { id: 'filters', icon: Filter },
   { id: 'groups', icon: Groups },
   { id: 'display', icon: Eye }
 ]
 
 const sectionLabel = (id: GraphSection): string =>
-  id === 'groups' ? uiText('graph.groups')
+  id === 'graphs' ? uiText('graph.list')
+    : id === 'groups' ? uiText('graph.groups')
     : id === 'filters' ? uiText('auto.96e578211aa2')
       : uiText('auto.574ff9b0c49c')
 
@@ -88,126 +90,106 @@ const Slider = ({
 const newRuleId = (prefix: string): string => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 /**
- * The graph starts from its base — the whole realm unless the base query names
- * fewer files — and every exclusion subtracts from that base. Counts say how
- * many files each step covers, so it is always clear what is being removed.
+ * The main row is always on top and says what the graph starts from: the whole
+ * realm, or fewer files once a query is typed. Every row below carries a sign
+ * that a click switches: + adds its matches, − takes them away. When rows
+ * collide the higher one wins, so they reorder by their grip. The numbers say
+ * how many files the main row holds and each row changes.
  */
 const QueryRules = ({
+  base,
   rules,
   showAttachments,
   onChange
 }: {
+  base: string
   rules: FilterRule[]
   showAttachments: boolean
-  onChange: (rules: FilterRule[]) => void
+  onChange: (filters: Partial<Pick<FilterState, 'base' | 'rules'>>) => void
 }): ReactElement => {
   const entries = useIndexEntries()
-  const counts = React.useMemo(() => filterCounts(entries, rules, showAttachments), [entries, rules, showAttachments])
-  const [baseFocused, setBaseFocused] = React.useState(false)
+  const counts = React.useMemo(() => filterCounts(entries, { base, rules }, showAttachments), [entries, base, rules, showAttachments])
   const [focusId, setFocusId] = React.useState<string | null>(null)
-  const includes = rules.filter((rule) => !rule.exclude)
-  const excludes = rules.filter((rule) => rule.exclude)
-  const hasBase = includes.some((rule) => rule.query.trim())
+  const [baseFocused, setBaseFocused] = React.useState(false)
+  const wholeRealm = !base.trim()
 
-  const patch = (id: string, query: string): void => onChange(rules.map((rule) => (rule.id === id ? { ...rule, query } : rule)))
-  const remove = (id: string): void => onChange(rules.filter((rule) => rule.id !== id))
-  // The first base field edits the first include rule — or creates it — under
-  // one stable key, so typing into "Whole realm" keeps the caret in place.
-  const setBase = (query: string): void => {
-    const first = includes[0]
-    if (!first) {
-      if (query) onChange([{ id: newRuleId('b'), query, exclude: false }, ...rules])
-    } else if (!query && includes.length === 1) remove(first.id)
-    else patch(first.id, query)
-  }
-  const addExclusion = (): void => {
-    const id = newRuleId('x')
+  const patch = (id: string, change: Partial<FilterRule>): void => onChange({ rules: rules.map((rule) => (rule.id === id ? { ...rule, ...change } : rule)) })
+  const { useReorderDrag } = api.ui.settings
+  const reorder = useReorderDrag({
+    items: rules,
+    getId: (rule) => rule.id,
+    getLabel: (rule) => rule.query.trim() || uiText('graph.filter.label'),
+    onReorder: (next) => onChange({ rules: next }),
+    indicatorOnly: true
+  })
+  // Nothing can be added to the whole realm, so its rows start by taking away.
+  const add = (): void => {
+    const id = newRuleId('f')
     setFocusId(id)
-    onChange([...rules, { id, query: '', exclude: true }])
+    onChange({ rules: [...rules, { id, query: '', exclude: wholeRealm }] })
   }
-
-  const baseCount = (
-    <span className="graphview-count" title={uiText('graph.count.files', { p0: formatCount(counts.base) })}>
-      {formatCount(counts.base)}
-    </span>
-  )
-  const wholeRealm = uiText('graph.wholeRealm')
-  const first = includes[0]
 
   return (
     <>
-      <div className="graphview-group" key="base">
-        <div className="graphview-query">
-          <div className="search-field graphview-base" data-empty={!first?.query && !baseFocused ? 'true' : undefined} title={uiText('graph.base.hint')}>
-            <Realm className="search-field-icon" />
-            <input
-              className="search-field-input"
-              spellCheck={false}
-              aria-label={uiText('graph.base.label')}
-              placeholder={baseFocused ? QUERY_PLACEHOLDER : wholeRealm}
-              value={first?.query ?? ''}
-              onFocus={() => setBaseFocused(true)}
-              onBlur={() => setBaseFocused(false)}
-              onChange={(e) => setBase(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setBase('')
-              }}
-            />
-            {includes.length <= 1 ? baseCount : null}
-            {first?.query ? (
-              <button type="button" className="search-field-action" aria-label={uiText('graph.base.clear')} title={uiText('graph.base.clear')} onClick={() => setBase('')}>
-                <X />
-              </button>
-            ) : null}
-          </div>
-        </div>
+      <div className="search-field graphview-base" data-empty={!base && !baseFocused ? 'true' : undefined} title={uiText('graph.base.hint')}>
+        {wholeRealm ? <Realm className="search-field-icon" /> : <GraphIcon className="search-field-icon" />}
+        <input
+          className="search-field-input"
+          spellCheck={false}
+          aria-label={uiText('graph.base.label')}
+          placeholder={baseFocused ? QUERY_PLACEHOLDER : uiText('graph.wholeRealm')}
+          value={base}
+          onFocus={() => setBaseFocused(true)}
+          onBlur={() => setBaseFocused(false)}
+          onChange={(e) => onChange({ base: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onChange({ base: '' })
+          }}
+        />
+        <span className="graphview-count" title={uiText('graph.count.files', { p0: formatCount(counts.base) })}>{formatCount(counts.base)}</span>
+        {base ? (
+          <button type="button" className="search-field-action" aria-label={uiText('graph.base.clear')} title={uiText('graph.base.clear')} onClick={() => onChange({ base: '' })}>
+            <X />
+          </button>
+        ) : null}
       </div>
-      {includes.slice(1).map((rule) => (
-        <div className="graphview-group" key={rule.id}>
-          <div className="graphview-query">
-            <div className="search-field graphview-base">
-              <Realm className="search-field-icon" />
-              <input
-                className="search-field-input"
-                spellCheck={false}
-                aria-label={uiText('graph.base.label')}
-                placeholder={QUERY_PLACEHOLDER}
-                value={rule.query}
-                onChange={(e) => patch(rule.id, e.target.value)}
-              />
-              {rule === includes[includes.length - 1] && hasBase ? baseCount : null}
-              <button type="button" className="search-field-action" aria-label={uiText('auto.e963907dac5c')} title={uiText('auto.e963907dac5c')} onClick={() => remove(rule.id)}>
-                <X />
-              </button>
-            </div>
-          </div>
-        </div>
-      ))}
-      {excludes.map((rule) => {
-        const removed = counts.excluded[rule.id]
+      {rules.map((rule) => {
+        const sign = uiText(rule.exclude ? 'graph.filter.excluded' : 'graph.filter.included')
+        const count = counts.changed[rule.id]
+        const handleProps = reorder.getHandleProps(rule)
         return (
-          <div className="graphview-group" key={rule.id}>
+          <div className="graphview-group graphview-sortable" key={rule.id} {...reorder.getItemProps(rule)}>
+            <button
+              {...handleProps}
+              className={`${handleProps.className ?? ''} graphview-group-handle`}
+              title={uiText('graph.filter.reorder')}
+              aria-label={handleProps['aria-label'] ?? uiText('graph.groups.reorderLabel', { p0: rule.query.trim() || uiText('graph.filter.label') })}
+            >
+              <GripVertical />
+            </button>
             <div className="graphview-query">
-              <div className="search-field graphview-exclusion">
-                <Minus className="search-field-icon" />
+              <div className="search-field graphview-filter" data-exclude={rule.exclude ? 'true' : undefined}>
+                <button type="button" className="graphview-sign" aria-label={sign} title={sign} onClick={() => patch(rule.id, { exclude: !rule.exclude })}>
+                  {rule.exclude ? <Minus /> : <Plus />}
+                </button>
                 <input
                   className="search-field-input"
                   spellCheck={false}
                   autoFocus={rule.id === focusId}
-                  aria-label={uiText('graph.exclusion.label')}
+                  aria-label={uiText('graph.filter.label')}
                   placeholder={QUERY_PLACEHOLDER}
                   value={rule.query}
-                  onChange={(e) => patch(rule.id, e.target.value)}
+                  onChange={(e) => patch(rule.id, { query: e.target.value })}
                   onKeyDown={(e) => {
-                    if (e.key === 'Escape') patch(rule.id, '')
+                    if (e.key === 'Escape') patch(rule.id, { query: '' })
                   }}
                 />
-                {removed !== undefined ? (
-                  <span className="graphview-count" title={uiText('graph.count.removed', { p0: formatCount(removed) })}>
-                    −{formatCount(removed)}
+                {count !== undefined ? (
+                  <span className="graphview-count" title={uiText(rule.exclude ? 'graph.count.removed' : 'graph.count.added', { p0: formatCount(count) })}>
+                    {rule.exclude ? '−' : '+'}{formatCount(count)}
                   </span>
                 ) : null}
-                <button type="button" className="search-field-action" aria-label={uiText('graph.exclusion.remove')} title={uiText('graph.exclusion.remove')} onClick={() => remove(rule.id)}>
+                <button type="button" className="search-field-action" aria-label={uiText('graph.filter.remove')} title={uiText('graph.filter.remove')} onClick={() => onChange({ rules: rules.filter((entry) => entry.id !== rule.id) })}>
                   <X />
                 </button>
               </div>
@@ -215,8 +197,9 @@ const QueryRules = ({
           </div>
         )
       })}
-      <button type="button" className="graphview-btn-accent" onClick={addExclusion}>
-        {uiText('graph.exclusion.add')}
+      {reorder.liveRegion}
+      <button type="button" className="graphview-btn-accent" onClick={add}>
+        {uiText('graph.filter.add')}
       </button>
     </>
   )
@@ -230,13 +213,16 @@ interface Props {
    *  left sidebar, which holds nothing else) just ignores it. */
   section: GraphSection | null
   onSection: (next: GraphSection | null) => void
+  /** The saved-graph list; without it the Graphs section is not offered. */
+  graphs?: ReactNode
+  /** Name of the graph being edited, shown beside the other sections' headings as the way back to the list. */
+  graphName?: string
   /** Render the local-graph depth control (local panel only). */
   showDepth?: boolean
   hideTabs?: boolean
-  hideArrows?: boolean
   /** Hide the base and exclusions (the local graph ignores them). */
   hideRules?: boolean
-  /** Offer the legend switch (the workspace graph draws the legend). */
+  /** Offer the legend switch (the surface draws the legend). */
   legend?: boolean
 }
 
@@ -253,9 +239,10 @@ export const GraphControls = ({
   onSection,
   showDepth,
   hideTabs,
-  hideArrows,
   hideRules,
-  legend
+  legend,
+  graphs,
+  graphName
 }: Props): ReactElement => {
   const { sources, error } = useNoteDocuments()
   React.useSyncExternalStore(subscribeRuntimePalette, runtimePaletteSnapshot, runtimePaletteSnapshot)
@@ -294,12 +281,12 @@ export const GraphControls = ({
     indicatorOnly: true
   })
 
-  const open = section !== null
+  const open = section !== null && (section !== 'graphs' || Boolean(graphs))
 
   const filters = (
     <>
       {hideRules ? null : (
-        <QueryRules rules={config.filters.rules} showAttachments={config.filters.showAttachments} onChange={(rules) => patchFilters({ rules })} />
+        <QueryRules base={config.filters.base} rules={config.filters.rules} showAttachments={config.filters.showAttachments} onChange={patchFilters} />
       )}
       <Switch
         label={uiText('auto.2ad69e7df2c9')}
@@ -352,11 +339,11 @@ export const GraphControls = ({
 
   const display = (
     <>
-      {hideArrows ? null : <Switch
+      <Switch
         label={uiText('auto.0cf604cb001b')}
         checked={config.display.showArrows}
         onChange={(v) => onChange({ ...config, display: { ...config.display, showArrows: v } })}
-      />}
+      />
       {legend ? (
         <Switch
           label={uiText('graph.legend')}
@@ -432,7 +419,7 @@ export const GraphControls = ({
         const handleProps = groupReorder.getHandleProps(group)
         const name = group.query.trim() || uiText('graph.groups.untitled', { p0: index + 1 })
         return (
-          <div className="graphview-group graphview-color-group" key={group.id} {...groupReorder.getItemProps(group)}>
+          <div className="graphview-group graphview-sortable" key={group.id} {...groupReorder.getItemProps(group)}>
             <button
               {...handleProps}
               className={`${handleProps.className ?? ''} graphview-group-handle`}
@@ -484,7 +471,7 @@ export const GraphControls = ({
   return (
     <div className="graphview-controls" data-open={open}>
       {hideTabs ? null : <div className="graphview-chipbar" data-open={open}>
-        {SECTIONS.map(({ id, icon: Icon }) => {
+        {SECTIONS.filter(({ id }) => id !== 'graphs' || graphs).map(({ id, icon: Icon }) => {
           const label = sectionLabel(id)
           return (
             <button
@@ -503,7 +490,16 @@ export const GraphControls = ({
       </div>}
       {open ? (
         <div className="graphview-body">
-          <div className="graphview-section-label">{sectionLabel(section)}</div>
+          {section === 'graphs' ? graphs : (
+            <div className="graphview-section-head">
+              <div className="graphview-section-label">{sectionLabel(section)}</div>
+              {graphs && graphName ? (
+                <button type="button" className="graphview-current" aria-label={uiText('graph.saved', { p0: graphName })} title={uiText('graph.saved', { p0: graphName })} onClick={() => onSection('graphs')}>
+                  <span className="graphview-current-name">{graphName}</span>
+                </button>
+              ) : null}
+            </div>
+          )}
           {section === 'filters' ? filters : null}
           {section === 'groups' ? groups : null}
           {section === 'display' ? display : null}
