@@ -1,7 +1,7 @@
 import type { PluginCommand, ValleyPluginApi } from '@valley/plugin-sdk'
 import type { CommandSideEffect } from '@valley/plugin-sdk/commands'
 import { GLOBAL_KEYS, LOCAL_KEYS, readPins, pinsKeyFor } from './settings'
-import { storeFor } from './presets'
+import { deleteLocalCopy, renameLocalCopy, storeFor } from './presets'
 import { abandonGraphEdit, beforeEffect, commitGraphEdit, patchGraphSurface, readGraphSurface, refuse } from './surfaces'
 import { uiText } from './localization'
 import { getGraphIndex } from './indexOwner'
@@ -162,13 +162,17 @@ export function registerGraphCommands(api: ValleyPluginApi): () => void {
           if (operation === 'rename' && store.nameError(to, name)) throw refuse('GRAPH_PRESET_NAME_INVALID', uiText('surface.invalid'))
           return { store, previous }
         })
+        const linked = !local && (operation === 'rename' || operation === 'delete') ? storeFor(LOCAL_KEYS) : null
+        const previousLocal = linked && structuredClone(linked.get())
         await commitGraphEdit(store, previous, () => {
           if (operation === 'save') store.saveAs(name)
           else if (operation === 'select') store.select(name)
           else if (operation === 'delete') store.deleteGraph(name)
           else if (!store.renameGraph(name, to)) throw new Error(uiText('surface.invalid'))
-        })
-        return { value: { name: operation === 'rename' ? to : name }, revert: { label: uiText(`surface.preset-${operation}`), run: async () => store.restore(previous) } }
+          if (linked && operation === 'rename') renameLocalCopy(name, to)
+          if (linked && operation === 'delete') deleteLocalCopy(name)
+        }, () => { if (linked && previousLocal) linked.restore(previousLocal).catch(() => { /* The edit's own error already reports the failed save. */ }) })
+        return { value: { name: operation === 'rename' ? to : name }, revert: { label: uiText(`surface.preset-${operation}`), run: async () => { await store.restore(previous); if (linked && previousLocal) await linked.restore(previousLocal) } } }
       }
     }))
   }

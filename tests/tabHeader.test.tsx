@@ -13,7 +13,7 @@ import { register as registerGraph } from '../src/index'
 import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_DETAILS_V1 } from '@valley/plugin-sdk'
 import { GraphSearch, graphSurfaceActions, registerGraphSurfaces, useGraphSurface } from '../src/surfaces'
 import { DEFAULT_CONFIG, GLOBAL_KEYS, LOCAL_KEYS, readActiveGraph, readConfig, readSavedGraphs } from '../src/settings'
-import { PresetStore, storeFor } from '../src/presets'
+import { PresetStore, storeFor, useGraphPresets } from '../src/presets'
 import { useNoteDocuments } from '../src/useGraph'
 import { paletteRef } from '@valley/plugin-sdk/palette'
 
@@ -388,6 +388,45 @@ describe('graph sidebar panel', () => {
 })
 
 describe('graph order', () => {
+  it('offers the Graphs list in the same order in the local graph, with local-only graphs below a separator', async () => {
+    const mock = setup()
+    const store = storeFor(GLOBAL_KEYS)
+    act(() => { for (const name of ['Habitats', 'Wetlands', 'Canopy']) store.saveAs(name); storeFor(LOCAL_KEYS).saveAs('Two steps') })
+    await act(async () => { render(React.createElement(LocalGraph)) })
+    const offered = async (): Promise<string[]> => {
+      const menu = pickFromMenu(mock, null)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Saved graph: Two steps' })) })
+      return menu.items().map((item) => item.type === 'separator' ? '—' : String(item.label))
+    }
+    expect(await offered()).toEqual(['Default graph', 'Habitats', 'Wetlands', 'Canopy', '—', 'Two steps'])
+    act(() => { store.reorder(['Canopy', 'Habitats', 'Wetlands']) })
+    expect(await offered()).toEqual(['Default graph', 'Canopy', 'Habitats', 'Wetlands', '—', 'Two steps'])
+    act(() => { store.saveAs('Two steps') })
+    expect(await offered()).toEqual(['Default graph', 'Canopy', 'Habitats', 'Wetlands', 'Two steps'])
+  })
+
+  it('carries a rename and a delete over to the local settings of the graph, and undoes both together', async () => {
+    const mock = setup()
+    const store = storeFor(GLOBAL_KEYS)
+    const local = storeFor(LOCAL_KEYS)
+    act(() => { store.saveAs('Habitats'); local.select('Habitats', store.get().config); local.apply({ ...local.get().config, localDepth: 4 }) })
+    const { result } = renderHook(() => useGraphPresets(GLOBAL_KEYS))
+    act(() => { result.current.rename('Habitats', 'Moss beds') })
+    expect(local.get()).toMatchObject({ active: 'Moss beds', saved: [{ name: 'Moss beds', localDepth: 4 }] })
+    act(() => { result.current.remove('Moss beds') })
+    expect(local.get()).toMatchObject({ active: '', saved: [] })
+    await act(async () => { await mock.undoActions.at(-1)!.undo() })
+    expect(store.get().saved.map((graph) => graph.name)).toEqual(['Moss beds'])
+    expect(local.get()).toMatchObject({ active: 'Moss beds', saved: [{ name: 'Moss beds', localDepth: 4 }] })
+
+    const off = registerGraph(mock.api)
+    await act(async () => { expect((await mock.api.commands.execute('graphView:preset-rename', { name: 'Moss beds', to: 'Bogs' })).ok).toBe(true) })
+    expect(local.get()).toMatchObject({ active: 'Bogs' })
+    await act(async () => { await mock.busUndo.at(-1)!.undo() })
+    expect(local.get()).toMatchObject({ active: 'Moss beds', saved: [{ name: 'Moss beds', localDepth: 4 }] })
+    off()
+  })
+
   it('reorders saved graphs from the keyboard, keeps Default first and undoes the move', async () => {
     const mock = setup()
     const store = storeFor(GLOBAL_KEYS)

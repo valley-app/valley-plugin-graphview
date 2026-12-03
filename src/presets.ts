@@ -3,6 +3,8 @@ import type { GraphConfig, SavedGraph } from './types'
 import {
   type PresetKeys,
   DEFAULT_CONFIG,
+  GLOBAL_KEYS,
+  LOCAL_KEYS,
   readActiveGraph,
   readConfig,
   mergeConfig,
@@ -277,13 +279,14 @@ export class PresetStore {
   }
 
   /** Run a graph-list change and put it on the app's ⌘Z stack. */
-  undoable(label: string, change: () => boolean): boolean {
-    const before = structuredClone(this.get())
+  undoable(label: string, change: () => boolean, others: PresetStore[] = []): boolean {
+    const touched = [this as PresetStore, ...others]
+    const before = touched.map((store) => structuredClone(store.get()))
     if (!change()) return false
-    const after = structuredClone(this.get())
-    const to = (state: StoreState) => async () => {
+    const after = touched.map((store) => structuredClone(store.get()))
+    const to = (states: StoreState[]) => async () => {
       try {
-        await this.restore(state)
+        await Promise.all(touched.map((store, index) => store.restore(states[index])))
         return { ok: true }
       } catch (error) {
         return { ok: false, message: error instanceof Error ? error.message : String(error) }
@@ -312,6 +315,14 @@ export function storeFor(keys: PresetKeys): PresetStore {
 }
 
 /**
+ * The local graph keeps its own settings per graph under the graph's name, so
+ * renaming or deleting a graph carries over to them. Does nothing for a graph
+ * the local graph never showed.
+ */
+export function renameLocalCopy(name: string, next: string): void { storeFor(LOCAL_KEYS).renameGraph(name, next) }
+export function deleteLocalCopy(name: string): void { storeFor(LOCAL_KEYS).deleteGraph(name) }
+
+/**
  * Saved-graph state for one graph panel, parameterized by its settings keys so
  * the global and local graphs keep fully independent configs + graph lists. All
  * views sharing a key-set observe the same store and re-render together.
@@ -322,6 +333,7 @@ export function useGraphPresets(keys: PresetKeys): GraphPresets {
   React.useEffect(() => store.subscribe(force), [store])
 
   const { config, saved, active, defaultConfig } = store.get()
+  const linked = keys === GLOBAL_KEYS ? [storeFor(LOCAL_KEYS)] : []
   return {
     config,
     saved,
@@ -336,8 +348,16 @@ export function useGraphPresets(keys: PresetKeys): GraphPresets {
       store.undoable(uiText('graph.undo.create', { p0: store.copyName(name) }), () => Boolean(copy = store.duplicate(name)))
       return copy
     },
-    rename: (name, next) => next.trim() === name || store.undoable(uiText('graph.undo.rename', { p0: next.trim() }), () => store.renameGraph(name, next)),
+    rename: (name, next) => next.trim() === name || store.undoable(uiText('graph.undo.rename', { p0: next.trim() }), () => {
+      if (!store.renameGraph(name, next)) return false
+      if (linked.length) renameLocalCopy(name, next)
+      return true
+    }, linked),
     reorder: (names) => { store.undoable(uiText('graph.undo.reorder'), () => store.reorder(names)) },
-    remove: (name) => { store.undoable(uiText('graph.undo.delete', { p0: name }), () => store.deleteGraph(name)) }
+    remove: (name) => { store.undoable(uiText('graph.undo.delete', { p0: name }), () => {
+      if (!store.deleteGraph(name)) return false
+      if (linked.length) deleteLocalCopy(name)
+      return true
+    }, linked) }
   }
 }

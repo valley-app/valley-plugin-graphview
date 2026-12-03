@@ -28,9 +28,11 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
   const activePath = centerId ?? currentPath
   const presets = useGraphPresets(LOCAL_KEYS)
   const globalPresets = useGraphPresets(GLOBAL_KEYS)
+  // The Graphs list, in its order; graphs only the local graph ever had follow it.
   const choices = {
-    ...presets,
-    saved: [...globalPresets.saved, ...presets.saved.filter((local) => !globalPresets.saved.some((global) => global.name === local.name))],
+    active: presets.active,
+    graphs: globalPresets.saved.map((graph) => graph.name),
+    localOnly: presets.saved.map((graph) => graph.name).filter((name) => !globalPresets.saved.some((graph) => graph.name === name)),
     select: (name: string) => storeFor(LOCAL_KEYS).select(name, globalPresets.saved.find((graph) => graph.name === name))
   }
   const { config } = presets
@@ -55,7 +57,7 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
   return (
     <div className="graphview-panel">
       <div className="graphview-local-controls">
-        <GraphNameBar presets={choices} actions={(
+        <GraphNameBar choices={choices} actions={(
           <>
             {([{ id: 'filters', Icon: Filter, label: uiText('auto.96e578211aa2') }, { id: 'groups', Icon: Groups, label: uiText('graph.groups') }, { id: 'display', Icon: Eye, label: uiText('auto.574ff9b0c49c') }] as const).map(({ id, Icon, label }) => (
               <button key={id} type="button" className={`graphview-chip${localSection === id ? ' active' : ''}`} aria-label={label} title={label} aria-pressed={localSection === id} onClick={() => patchGraphSurface('right_sidebar', { section: localSection === id ? null : id })}><Icon /></button>
