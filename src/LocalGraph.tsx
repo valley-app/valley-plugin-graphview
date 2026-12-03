@@ -1,7 +1,7 @@
 import { React, api } from './runtime'
-import { localSubgraph } from './graphModel'
+import { edgeEnds, localSubgraph } from './topology'
 import { GraphCanvas } from './GraphCanvas'
-import { GraphControls } from './GraphControls'
+import { GraphControls, SectionChips } from './GraphControls'
 import { GraphNameBar } from './PresetBar'
 import { storeFor, useGraphPresets } from './presets'
 import { useActivePath, useGraphProjection, useIndexEntries, useNoteDocuments } from './useGraph'
@@ -9,8 +9,8 @@ import { GLOBAL_KEYS, LOCAL_KEYS } from './settings'
 import { GraphLegend, usePins } from './GlobalGraph'
 import { uiText } from './localization'
 import type { CSSProperties } from 'react'
-import { Eye, Filter, Groups, LinkDirection } from './icons'
-import { patchGraphSurface, useGraphSurface } from './surfaces'
+import { LinkDirection } from './icons'
+import { patchGraphSurface, useGraphSurface } from './surfaceState'
 
 /**
  * Right-sidebar panel: the neighborhood of the active file, with its own
@@ -38,7 +38,6 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
   const { config } = presets
   const localSection = section === 'graphs' ? null : section
   const { pins, togglePin, unpinAll } = usePins(LOCAL_KEYS)
-  // Collapsed by default: at sidebar width the canvas needs every pixel.
 
   // The local graph ignores the filter rules; the neighborhood always builds from
   // existing links and orphan-dropping happens implicitly via the BFS.
@@ -57,13 +56,7 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
   return (
     <div className="graphview-panel">
       <div className="graphview-local-controls">
-        <GraphNameBar choices={choices} actions={(
-          <>
-            {([{ id: 'filters', Icon: Filter, label: uiText('auto.96e578211aa2') }, { id: 'groups', Icon: Groups, label: uiText('graph.groups') }, { id: 'display', Icon: Eye, label: uiText('auto.574ff9b0c49c') }] as const).map(({ id, Icon, label }) => (
-              <button key={id} type="button" className={`graphview-chip${localSection === id ? ' active' : ''}`} aria-label={label} title={label} aria-pressed={localSection === id} onClick={() => patchGraphSurface('right_sidebar', { section: localSection === id ? null : id })}><Icon /></button>
-            ))}
-          </>
-        )} />
+        <GraphNameBar choices={choices} actions={<SectionChips graphs={false} section={localSection} onSection={(next) => patchGraphSurface('right_sidebar', { section: next })} />} />
         <div className="graphview-depthbar">
           <label htmlFor="graphview-local-depth">{uiText('auto.df0e298e3562')}</label>
           <input id="graphview-local-depth" type="range" className="graphview-slider" min={1} max={10} step={1} value={config.localDepth} style={{ '--slider-fill': `${(config.localDepth - 1) / 9 * 100}%` } as CSSProperties} onChange={(event) => presets.apply({ ...config, localDepth: Number(event.target.value) })} />
@@ -86,7 +79,7 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
           config={config}
           centerId={activePath}
           centerFit
-          emptyText={full.nodes.some((node) => node.id === activePath) ? undefined : uiText('graph.local.notInGraph')}
+          emptyText={edgeEnds(full).index.has(activePath) ? undefined : uiText('graph.local.notInGraph')}
           onOpen={onOpen}
           pins={pins}
           onTogglePin={togglePin}

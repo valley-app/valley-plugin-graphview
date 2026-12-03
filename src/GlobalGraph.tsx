@@ -2,17 +2,15 @@ import { React, api } from './runtime'
 import type { NoteDocumentSource } from '@valley/plugin-sdk'
 import { readPaletteColor } from '@valley/plugin-sdk/palette'
 import { findMatches, graphPluginColors, graphPluginSources } from './graphModel'
-export { findMatches } from './graphModel'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphControls } from './GraphControls'
 import { GraphList } from './GraphList'
-import { GraphTabHeader } from './GraphTabHeader'
 import { useGraphPresets } from './presets'
 import { useGraphProjection, useIndexEntries, useNoteDocuments } from './useGraph'
 import { GLOBAL_KEYS, readPins, writePins, type GraphPins, type PresetKeys } from './settings'
 import type { GraphConfig, GraphData } from './types'
 import { uiText } from './localization'
-import { patchGraphSurface, useGraphSurface } from './surfaces'
+import { patchGraphSurface, useGraphSurface } from './surfaceState'
 
 /** Pinned-position state persisted beside the graph config. */
 export function usePins(keys: PresetKeys): {
@@ -92,7 +90,7 @@ export const GlobalGraph = (): ReturnType<typeof React.createElement> => {
 interface LegendItem { key: string; label: string; color: string }
 
 /** What each color in the graph means: color groups first, then source kinds actually on screen. */
-export function legendItems(config: GraphConfig, data: GraphData, sources: readonly NoteDocumentSource[]): LegendItem[] {
+function legendItems(config: GraphConfig, data: GraphData, sources: readonly NoteDocumentSource[]): LegendItem[] {
   if (!data.nodes.length) return []
   const items: LegendItem[] = config.colorGroups
     .filter((group) => group.query.trim())
@@ -124,6 +122,12 @@ export const GraphLegend = ({ config, data, sources }: { config: GraphConfig; da
     </div>
   )
 }
+
+export const GraphTabHeader = ({ name }: { name?: string }): ReturnType<typeof React.createElement> => (
+  <div className="graphview-topbar">
+    <span className="graphview-topbar-title graphview-title-text">{name || uiText('graph.default')}</span>
+  </div>
+)
 
 /**
  * Main-workspace tab: a name-only header, the full graph,

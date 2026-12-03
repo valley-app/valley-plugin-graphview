@@ -9,7 +9,7 @@ import { initRuntime } from '../src/runtime'
 import { registerGraphFence } from '../src/fence'
 import { injectStyles } from '../src/styles'
 import { GlobalGraphTab } from '../src/GlobalGraph'
-import { GraphSearch } from '../src/surfaces'
+import { GraphSearch } from '../src/GraphSearch'
 
 const declared = { ...manifest, ...config } as unknown as ValleyPluginManifest
 
@@ -66,4 +66,30 @@ it('waits for the index before saying that no nodes match the filters', async ()
   await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 0)) })
   expect(container.querySelector('.graphview-empty')?.textContent).toBe('No nodes match the current filters.')
   offStyles()
+})
+
+it('draws only the rows around the visible ones of a long result list and keeps the focused row', async () => {
+  const entries = Array.from({ length: 1000 }, (_, i) => ({ relPath: `Field/Taxon ${String(i).padStart(4, '0')}.md`, title: `Taxon ${String(i).padStart(4, '0')}`, kind: 'note' as const, mtimeMs: 0, frontmatter: {} }))
+  const mock = createMockValleyApi({ manifest: declared, indexEntries: entries })
+  initRuntime(mock.api)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(440)
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, width: 300, height: 44, top: 0, left: 0, bottom: 44, right: 300, toJSON: () => ({}) })
+  const { container } = render(React.createElement(GraphSearch))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+  const list = container.querySelector<HTMLElement>('.graphview-search-results')!
+  const rows = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('.graphview-search-result')]
+  const height = (): number => [...list.children].reduce((sum, child) => sum + (child.tagName === 'BUTTON' ? 44 : parseFloat((child as HTMLElement).style.height)), 0)
+  expect(rows()[0].textContent).toBe('Taxon 0000Field/Taxon 0000.md')
+  expect(rows().length).toBeLessThan(50)
+  expect(height()).toBe(44000)
+  act(() => rows()[1].focus())
+  act(() => { list.scrollTop = 500 * 44; list.dispatchEvent(new Event('scroll', { bubbles: true })) })
+  expect(rows().some((row) => row.textContent!.startsWith('Taxon 0505'))).toBe(true)
+  expect(rows()[0].textContent).toContain('Taxon 0001')
+  expect(document.activeElement).toBe(rows()[0])
+  expect(rows().length).toBeLessThan(60)
+  expect(height()).toBe(44000)
+  act(() => rows()[0].blur())
+  expect(rows()[0].textContent).not.toContain('Taxon 0001')
+  vi.restoreAllMocks()
 })

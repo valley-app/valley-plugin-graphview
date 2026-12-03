@@ -1,6 +1,6 @@
 import type { NoteDocumentRef } from '@valley/plugin-sdk'
 
-export type GraphNodeKind = 'note' | 'document' | 'tag' | 'attachment' | 'unresolved'
+type GraphNodeKind = 'note' | 'document' | 'tag' | 'attachment' | 'unresolved'
 
 export interface GraphNode {
   /** Unique id: relPath for files, `tag:<name>` for tag nodes, `??:<name>` for unresolved. */

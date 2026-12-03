@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { fitCamera } from '../src/GraphCanvas'
+import { fitCamera } from '../src/camera'
 import type { GraphNode } from '../src/types'
 
 const node = (id: string, x: number, y: number): GraphNode => ({ id, label: id, kind: 'note', path: `${id}.md`, tags: [], degree: 1, x, y, vx: 0, vy: 0 })

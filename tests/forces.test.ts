@@ -3,11 +3,16 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMockValleyApi, loadPackageWasm, type PackageWasmModule } from '@valley/plugin-testkit'
 import { layoutKernelFor, type LayoutKernel } from '../src/layout'
-import { GraphCanvas, graphAnimationOrder, graphAnimationSlice, graphEdgeAlphas, graphForcesChanged, graphLabelAlpha, graphNodeColor, graphTopologyChanged, selectVisibleLabels } from '../src/GraphCanvas'
+import { GraphCanvas, graphForcesChanged } from '../src/GraphCanvas'
+import { createDrawCache, drawGraph, graphEdgeAlphas, graphLabelAlpha, graphNodeColor } from '../src/draw'
+import { selectVisibleLabels } from '../src/labels'
+import { graphAnimationOrder, graphAnimationSlice } from '../src/replay'
+import { graphTopologyChanged } from '../src/topology'
 import type { ForceState, GraphData, GraphNode } from '../src/types'
 import { initRuntime } from '../src/runtime'
 import { DEFAULT_CONFIG } from '../src/settings'
 import { getGraphIndex } from '../src/indexOwner'
+import { randomGraph } from './layoutFixtures'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
@@ -234,6 +239,34 @@ describe('smooth graph camera', () => {
     view.settle()
     expect(view.arc.mock.calls[0][0]).toBeCloseTo(500 + (initialX - 400) * Math.exp(-0.3))
     expect(view.frames.size).toBe(0)
+  })
+})
+
+describe('what a frame draws', () => {
+  function drawn(camera: { scale: number; x: number; y: number }) {
+    const calls = { arc: [] as number[][], move: [] as number[][], text: [] as string[], measured: [] as string[] }
+    vi.stubGlobal('Path2D', class { moveTo(x: number, y: number) { calls.move.push([x, y]) } lineTo() {} closePath() {} })
+    const context = new Proxy({
+      arc: (...args: number[]) => { calls.arc.push(args.slice(0, 2)) },
+      fillText: (text: string) => { calls.text.push(text) },
+      measureText: (text: string) => { calls.measured.push(text); return { width: 40 } }
+    }, { get: (target, key) => key in target ? Reflect.get(target, key) : () => {}, set: () => true })
+    const graph = { nodes: [node('near', 0, 0), node('far', 10_000, 0), node('beyond', 10_000, 50)], edges: [{ source: 'near', target: 'far' }, { source: 'far', target: 'beyond' }] }
+    const cache = createDrawCache()
+    const frame = (): void => drawGraph(document.createElement('canvas'), context as unknown as CanvasRenderingContext2D, {
+      graph, width: 800, height: 600, pixelRatio: 1, camera, display: DEFAULT_CONFIG.display, hoverId: null, hover: 0, neighbors: new Set(), found: null, focusId: null
+    }, cache)
+    frame()
+    frame()
+    return calls
+  }
+
+  it('skips nodes, edges and names beyond the canvas and measures a name once', () => {
+    const calls = drawn({ scale: 1.5, x: 400, y: 300 })
+    expect(calls.arc).toEqual([[400, 300], [400, 300]])
+    expect(calls.move).toEqual([[400, 300], [400, 300]])
+    expect(calls.text).toEqual(['near', 'near'])
+    expect(new Set(calls.measured).size).toBe(calls.measured.length)
   })
 })
 
@@ -510,6 +543,27 @@ describe('tick', () => {
 
   it('returns 0 for an empty graph', () => {
     expect(tick({ nodes: [], edges: [] }, FORCES, 1)).toBe(0)
+  })
+
+  it('lays out 100,000 nodes, and several large graphs at once, within the module memory', () => {
+    for (const sizes of [[100_000], [20_000, 20_000, 20_000]]) {
+      const layouts = sizes.map((size) => { const layout = kernel.create(); layout.load(randomGraph(size, 1000, size)); return layout })
+      for (const layout of layouts) {
+        expect(layout.tick(FORCES, 1, -1)).toBe(0.98)
+        expect(layout.buffers().x.every(Number.isFinite)).toBe(true)
+      }
+      layouts.forEach((layout) => layout.dispose())
+    }
+  })
+
+  it('reports a layout that does not fit the module memory and keeps the module usable', () => {
+    const near = { nodes: Array.from({ length: 60_000 }, (_, i) => node(`n${i}`, Math.floor(i / 2) * 5 + (i % 2) * 1e-7, 0)), edges: [] }
+    const layout = kernel.create()
+    layout.load(near)
+    expect(() => layout.tick(FORCES, 1, -1)).toThrow('exceeds the kernel memory')
+    layout.dispose()
+    const small = { nodes: [node('a', -10, 0), node('b', 10, 0)], edges: [] }
+    expect(tick(small, FORCES, 1)).toBe(0.98)
   })
 
   it('refuses a layout above the kernel bounds instead of aborting the module', () => {

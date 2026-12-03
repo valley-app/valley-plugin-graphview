@@ -4,6 +4,7 @@ import de from '../locales/de.json'
 import es from '../locales/es.json'
 import fr from '../locales/fr.json'
 import zhCN from '../locales/zh-CN.json'
+import { api } from './runtime'
 
 const catalogs = { en, de, es, fr, 'zh-CN': zhCN } satisfies BundledPluginTranslationCatalogs
 
@@ -21,6 +22,9 @@ export function initLocalization(api: ValleyPluginApi): void {
     return value === key ? english(key, params) : value
   }
 }
+
+/** A count in the app's language. */
+export const formatCount = (value: number): string => new Intl.NumberFormat(api.ui.language()).format(value)
 
 export function uiText(key: string, params?: Parameters<ValleyPluginApi['ui']['t']>[1]): string {
   return translate(key, params)

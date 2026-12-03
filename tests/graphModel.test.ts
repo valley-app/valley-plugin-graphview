@@ -3,8 +3,10 @@ import { graphPluginColors, graphPluginSources } from '../src/graphModel'
 import { runtimePaletteSnapshot, setRuntimePalette } from '@valley/plugin-sdk/palette'
 import { describe, expect, it } from 'vitest'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
-import { buildGraph, createGraphProjection, localSubgraph } from '../src/graphModel'
-import { filterCounts, matchQuery } from '../src/filters'
+import { buildGraph, createGraphProjection } from '../src/graphModel'
+import { createRealmPool } from '../src/realmModel'
+import { localSubgraph } from '../src/topology'
+import { filterCounts, queryMatcher } from '../src/filters'
 import type { FilterRule, FilterState } from '../src/types'
 import { noteDocumentId, type NoteDocument } from '@valley/plugin-sdk'
 import { paletteRef } from '@valley/plugin-sdk/palette'
@@ -285,15 +287,48 @@ describe('incremental graph projection', () => {
   })
 })
 
+describe('views that share a realm', () => {
+  const entries = [note('A.md', { links: ['B'], tags: ['t'] }), note('B.md'), note('C.md', { links: ['ghost'] })]
+
+  it('gives every view its own filters and places over the same links', () => {
+    const pool = createRealmPool()
+    const whole = createGraphProjection(pool)
+    const one = createGraphProjection(pool)
+    const first = whole.update(entries, FILTERS)
+    const only = one.update(entries, { ...FILTERS, base: 'path:A' })
+    expect(ids(first)).toEqual(['??:ghost', 'A.md', 'B.md', 'C.md'])
+    expect(ids(only)).toEqual(['A.md'])
+    expect(only.nodes[0]).not.toBe(first.nodes[0])
+    first.nodes[0].x = 1234
+    expect(one.update(entries, { ...FILTERS, base: '' }).nodes[0].x).not.toBe(1234)
+    expect(whole.update(entries, FILTERS)).toBe(first)
+  })
+
+  it('keeps a view right when another one changes its settings, edits arrive, or it leaves', () => {
+    const pool = createRealmPool()
+    const a = createGraphProjection(pool)
+    const b = createGraphProjection(pool)
+    a.update(entries, FILTERS)
+    b.update(entries, FILTERS)
+    b.update(entries, { ...FILTERS, showTags: true, existingOnly: true })
+    const edited = [{ ...entries[0], links: ['C'] }, ...entries.slice(1)]
+    expect(a.update(edited, FILTERS).edges).toEqual(buildGraph(edited, FILTERS).edges)
+    a.dispose()
+    const tagged = { ...FILTERS, showTags: true, existingOnly: true }
+    expect(b.update(edited, tagged).edges).toEqual(buildGraph(edited, tagged).edges)
+    expect(ids(a.update(entries, FILTERS))).toEqual(ids(buildGraph(entries, FILTERS)))
+  })
+})
+
 describe('filter queries', () => {
   const target = { label: 'Kickoff', path: 'Projects/Copper Finch/Kickoff.md', tags: ['meeting'] }
 
   it('keeps quoted values with spaces together and negates quoted terms', () => {
-    expect(matchQuery(target, 'path:"Projects/Copper Finch/"')).toBe(true)
-    expect(matchQuery(target, 'path:"Projects/Glass Harbor/"')).toBe(false)
-    expect(matchQuery(target, '-path:"Projects/Copper Finch/"')).toBe(false)
-    expect(matchQuery(target, '"copper finch" tag:#meeting')).toBe(true)
-    expect(matchQuery(target, 'path:"Copper Finch/Kick')).toBe(true)
+    expect(queryMatcher('path:"Projects/Copper Finch/"')(target)).toBe(true)
+    expect(queryMatcher('path:"Projects/Glass Harbor/"')(target)).toBe(false)
+    expect(queryMatcher('-path:"Projects/Copper Finch/"')(target)).toBe(false)
+    expect(queryMatcher('"copper finch" tag:#meeting')(target)).toBe(true)
+    expect(queryMatcher('path:"Copper Finch/Kick')(target)).toBe(true)
   })
 
   it('colors a quoted-path group and narrows the base to a quoted folder', () => {

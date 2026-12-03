@@ -1,8 +1,11 @@
 import { React, api } from './runtime'
 import type { ForceState, GraphConfig, GraphData, GraphNode } from './types'
 import type { GraphPins } from './settings'
-import { readPaletteColor } from '@valley/plugin-sdk/palette'
+import { MAX_SCALE, MIN_SCALE, clamp, fitCamera, nodeScale, radiusOf, type Camera } from './camera'
+import { createDrawCache, drawGraph } from './draw'
 import { layoutKernelFor, type LayoutHandle } from './layout'
+import { graphAnimationOrder, graphAnimationSlice } from './replay'
+import { edgeEnds, graphTopologyChanged } from './topology'
 import { uiText } from './localization'
 import { getGraphIndex, type GraphIndex } from './indexOwner'
 
@@ -10,16 +13,6 @@ const HOVER_FADE_MS = 150
 const FIT_ANIM_MS = 400
 const ZOOM_RESPONSE_MS = 65
 const FIT_RESPONSE_MS = 120
-const MIN_SCALE = 0.05
-const MAX_SCALE = 5
-const LABEL_MAX_CHARS = 24
-const LABEL_COLLISION_PAD = 3
-
-interface Camera {
-  scale: number
-  x: number
-  y: number
-}
 
 interface CameraAnim {
   fromX: number
@@ -30,22 +23,6 @@ interface CameraAnim {
   toScale: number
   start: number
   duration: number
-}
-
-interface LabelCandidate {
-  id: string
-  x: number
-  y: number
-  width: number
-  height: number
-  priority: number
-}
-
-interface LabelBox {
-  left: number
-  top: number
-  right: number
-  bottom: number
 }
 
 interface Props {
@@ -78,11 +55,9 @@ interface GraphAnimation {
   duration: number
   order: string[]
   visibleCount: number
+  /** The slice shown at `visibleCount`, worked out once. */
+  slice: { of: GraphData; count: number; graph: GraphData } | null
 }
-
-// Sub-linear (sqrt) growth: hubs still read as hubs without uniform fat blobs.
-const radiusOf = (n: GraphNode, size: number): number =>
-  (1.7 + Math.sqrt(Math.min(32, n.degree)) * 0.7) * size
 
 /** Said only once the index is current, so a graph still loading is never reported as filtered empty. */
 const EmptyHint = ({ owner, text }: { owner: GraphIndex; text?: string }): ReturnType<typeof React.createElement> | null => {
@@ -90,44 +65,7 @@ const EmptyHint = ({ owner, text }: { owner: GraphIndex; text?: string }): Retur
   return status === 'loading' ? null : React.createElement('div', { className: 'graphview-empty' }, text ?? uiText('auto.af410c618763'))
 }
 
-/**
- * Camera that frames `nodes` with padding. With `centerId` present in the
- * data, the camera keeps that node in the middle and frames the farthest
- * neighbour on each axis, so a local graph re-centres on its active file.
- */
-export function fitCamera(nodes: readonly GraphNode[], w: number, h: number, nodeSize: number, centerId?: string | null): { scale: number; x: number; y: number } | null {
-  if (nodes.length === 0 || w === 0 || h === 0) return null
-  const focus = centerId ? nodes.find((n) => n.id === centerId) : undefined
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const n of nodes) {
-    const r = radiusOf(n, nodeSize)
-    if (n.x - r < minX) minX = n.x - r
-    if (n.y - r < minY) minY = n.y - r
-    if (n.x + r > maxX) maxX = n.x + r
-    if (n.y + r > maxY) maxY = n.y + r
-  }
-  const cx = focus ? focus.x : (minX + maxX) / 2
-  const cy = focus ? focus.y : (minY + maxY) / 2
-  const pad = 24
-  const bw = Math.max(focus ? 2 * Math.max(cx - minX, maxX - cx) : maxX - minX, 1)
-  const bh = Math.max(focus ? 2 * Math.max(cy - minY, maxY - cy) : maxY - minY, 1)
-  const fitScale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh)
-  const scale = clamp(fitScale * (focus ? 1 : 1.04), MIN_SCALE, MAX_SCALE)
-  return { scale, x: w / 2 - cx * scale, y: h / 2 - cy * scale }
-}
-
 const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3)
-
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
-
-const ellipsize = (s: string): string =>
-  s.length > LABEL_MAX_CHARS ? `${s.slice(0, LABEL_MAX_CHARS - 1)}…` : s
-
-export const graphNodeColor = (kind: GraphNode['kind'], nodeColor: string, faint: string, custom?: string): string =>
-  kind === 'unresolved' ? faint : custom ?? nodeColor
 
 export const graphForcesChanged = (previous: ForceState, next: ForceState): boolean =>
   previous.center !== next.center ||
@@ -135,71 +73,11 @@ export const graphForcesChanged = (previous: ForceState, next: ForceState): bool
   previous.link !== next.link ||
   previous.linkDistance !== next.linkDistance
 
-export function graphTopologyChanged(previous: GraphData | undefined, next: GraphData): boolean {
-  if (!previous || previous.nodes.length !== next.nodes.length || previous.edges.length !== next.edges.length) return true
-  const nodes = new Set(previous.nodes.map(node => node.id))
-  const edges = new Set(previous.edges.map(edge => JSON.stringify([edge.source, edge.target])))
-  return next.nodes.some(node => !nodes.has(node.id)) || next.edges.some(edge => !edges.has(JSON.stringify([edge.source, edge.target])))
-}
-
-export function graphEdgeAlphas(edgeCount: number, hover: number): { base: number; active: number; dimmed: number } {
-  const density = clamp(1 - edgeCount / 6000, 0.6, 1)
-  const base = 0.4 * density
-  return {
-    base,
-    active: base + (0.96 - base) * hover,
-    dimmed: base * (1 - 0.92 * hover)
-  }
-}
-
-export const graphLabelAlpha = (scale: number, fade: number): number =>
-  clamp((scale - (0.65 + fade)) / 0.35, 0, 1)
-
-export function graphAnimationOrder(data: GraphData): string[] {
-  return [...data.nodes]
-    .sort((a, b) => {
-      const aTime = a.createdAt && Number.isFinite(a.createdAt) ? a.createdAt : Number.MAX_SAFE_INTEGER
-      const bTime = b.createdAt && Number.isFinite(b.createdAt) ? b.createdAt : Number.MAX_SAFE_INTEGER
-      return aTime - bTime || a.id.localeCompare(b.id)
-    })
-    .map((node) => node.id)
-}
-
-export function graphAnimationSlice(data: GraphData, order: readonly string[], visibleCount: number): GraphData {
-  const visible = new Set(order.slice(0, Math.max(0, visibleCount)))
-  return {
-    nodes: data.nodes.filter((node) => visible.has(node.id)),
-    edges: data.edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target))
-  }
-}
-
-const overlaps = (a: LabelBox, b: LabelBox): boolean =>
-  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-
-export function selectVisibleLabels(candidates: LabelCandidate[], limit: number): Set<string> {
-  const visible = new Set<string>()
-  const boxes: LabelBox[] = []
-  const ordered = [...candidates].sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id))
-  for (const candidate of ordered) {
-    if (visible.size >= limit) break
-    const box = {
-      left: candidate.x - candidate.width / 2 - LABEL_COLLISION_PAD,
-      top: candidate.y - LABEL_COLLISION_PAD,
-      right: candidate.x + candidate.width / 2 + LABEL_COLLISION_PAD,
-      bottom: candidate.y + candidate.height + LABEL_COLLISION_PAD
-    }
-    if (boxes.some((placed) => overlaps(box, placed))) continue
-    visible.add(candidate.id)
-    boxes.push(box)
-  }
-  return visible
-}
-
 /**
  * Canvas force-graph: pan (drag bg), zoom (wheel), drag nodes, click
  * to open, animated hover highlighting, optional link arrows, zoom-to-fit.
- * Rendering is O(nodes + edges) per frame; the layout is one tick per frame of
- * the WebAssembly kernel (Barnes-Hut), synced back onto the node objects.
+ * Drawing (draw.ts) is O(nodes + edges) per frame; the layout is one tick per
+ * frame of the WebAssembly kernel (Barnes-Hut), synced back onto the node objects.
  */
 export const GraphCanvas = ({
   data,
@@ -239,13 +117,23 @@ export const GraphCanvas = ({
   centerRef.current = centerId
   const centerFitRef = React.useRef(centerFit)
   centerFitRef.current = centerFit
-  const posRef = React.useRef<Map<string, { x: number; y: number; vx: number; vy: number }>>(new Map())
+  /** The last node drawn under each id, so a node that returns keeps its place and speed. */
+  const posRef = React.useRef<Map<string, GraphNode>>(new Map())
   const dataRef = React.useRef<GraphData>(data)
   const animationRef = React.useRef<GraphAnimation | null>(null)
   const alphaRef = React.useRef(1)
   const layoutRef = React.useRef<LayoutHandle | null>(null)
   const layoutFailedRef = React.useRef(false)
   const loadedGraphRef = React.useRef<{ nodes: GraphNode[]; edges: GraphData['edges'] } | null>(null)
+  /** Positions, speeds or pins of the nodes were changed outside the layout. */
+  const movedRef = React.useRef(true)
+  const drawCacheRef = React.useRef(createDrawCache())
+  const failLayoutRef = React.useRef((): void => {
+    layoutRef.current?.dispose()
+    layoutRef.current = null
+    layoutFailedRef.current = true
+    setLayoutError(uiText('graph.layoutUnavailable'))
+  })
   const rafRef = React.useRef<number | null>(null)
   const frameViewRef = React.useRef<Window | null>(null)
   const lastTimeRef = React.useRef(0)
@@ -278,9 +166,13 @@ export const GraphCanvas = ({
 
   const visibleGraph = React.useCallback((): GraphData => {
     const animation = animationRef.current
-    return animation
-      ? graphAnimationSlice(dataRef.current, animation.order, animation.visibleCount)
-      : dataRef.current
+    const data = dataRef.current
+    if (!animation) return data
+    const { slice, order, visibleCount } = animation
+    if (slice?.of === data && slice.count === visibleCount) return slice.graph
+    const graph = graphAnimationSlice(data, order, visibleCount)
+    animation.slice = { of: data, count: visibleCount, graph }
+    return graph
   }, [])
 
   const drawable = React.useCallback((): boolean => {
@@ -299,210 +191,22 @@ export const GraphCanvas = ({
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
     const { w, h } = sizeRef.current
-    const cam = cameraRef.current
-    const centerId = centerRef.current
-    const cfg = configRef.current
-    const graph = visibleGraph()
-    const dpr = canvas.ownerDocument.defaultView?.devicePixelRatio || 1
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, w, h)
-
-    const styles = getComputedStyle(canvas)
-    // Labels take the brightest text tone rather than a muted one — a name over
-    // a dark canvas is the thing you read, not chrome.
-    const textColor = styles.getPropertyValue('--title-color')?.trim() || styles.color || '#999'
-    const nodeColor = styles.getPropertyValue('--text-secondary')?.trim() || textColor
-    const faint = styles.getPropertyValue('--text-tertiary')?.trim() || nodeColor
-    const muted = nodeColor
-    const accent = styles.getPropertyValue('--accent-color')?.trim() || '#8b5cf6'
-
-    const toScreenX = (x: number): number => x * cam.scale + cam.x
-    const toScreenY = (y: number): number => y * cam.scale + cam.y
-
-    const byId = new Map<string, GraphNode>()
-    for (const n of graph.nodes) byId.set(n.id, n)
-
-    const { id: hoverId, t: hoverT } = hoverRef.current
-    const highlighting = hoverT > 0.001
-    const neighbors = neighborsRef.current
+    const { id, t } = hoverRef.current
     const { ids: found, focus } = findRef.current
-    const findDim = found && !highlighting ? 0.3 : 1
-
-    // ---- Edges: batch into highlighted / dimmed groups (two strokes total) ----
-    // Dense graphs get fainter edges so structure stays readable.
-    const { active: activeAlpha, dimmed: dimmedAlpha } = graphEdgeAlphas(graph.edges.length, hoverT)
-    const activePath = new Path2D()
-    const dimmedPath = new Path2D()
-    const drawArrows = cfg.display.showArrows && cam.scale >= 0.45
-    const activeArrows = drawArrows ? new Path2D() : null
-    const dimmedArrows = drawArrows ? new Path2D() : null
-
-    for (const e of graph.edges) {
-      const a = byId.get(e.source)
-      const b = byId.get(e.target)
-      if (!a || !b) continue
-      const isActive = highlighting && (e.source === hoverId || e.target === hoverId)
-      const path = isActive ? activePath : dimmedPath
-      const ax = toScreenX(a.x)
-      const ay = toScreenY(a.y)
-      const bx = toScreenX(b.x)
-      const by = toScreenY(b.y)
-      path.moveTo(ax, ay)
-      path.lineTo(bx, by)
-
-      if (drawArrows) {
-        const dx = bx - ax
-        const dy = by - ay
-        const d = Math.sqrt(dx * dx + dy * dy)
-        const rb = radiusOf(b, cfg.display.nodeSize) * clamp(cam.scale, 0.15, 2.2)
-        if (d > rb + 8) {
-          const ux = dx / d
-          const uy = dy / d
-          const tipX = bx - ux * (rb + 2)
-          const tipY = by - uy * (rb + 2)
-          const size = 3 + cfg.display.linkThickness * 1.6
-          const arrows = isActive ? activeArrows! : dimmedArrows!
-          arrows.moveTo(tipX, tipY)
-          arrows.lineTo(tipX - ux * size - uy * size * 0.55, tipY - uy * size + ux * size * 0.55)
-          arrows.lineTo(tipX - ux * size + uy * size * 0.55, tipY - uy * size - ux * size * 0.55)
-          arrows.closePath()
-        }
-      }
-    }
-
-    ctx.lineWidth = Math.max(0.4, cfg.display.linkThickness * 0.65)
-    ctx.strokeStyle = muted
-    ctx.globalAlpha = Math.max(0, dimmedAlpha) * findDim
-    ctx.stroke(dimmedPath)
-    if (drawArrows) {
-      ctx.fillStyle = muted
-      ctx.fill(dimmedArrows!)
-    }
-    if (highlighting) {
-      ctx.strokeStyle = accent
-      ctx.globalAlpha = activeAlpha
-      ctx.stroke(activePath)
-      if (drawArrows) {
-        ctx.fillStyle = accent
-        ctx.fill(activeArrows!)
-      }
-    }
-    ctx.globalAlpha = 1
-
-    // ---- Nodes + labels ----
-    const fade = cfg.display.textFade
-    // Plain notes fade in late and steeply; hubs surface much earlier, so a
-    // zoomed-out dense graph shows only the important names — no gray mush.
-    const labelAlpha = graphLabelAlpha(cam.scale, fade)
-    const hubLabelAlpha = clamp(labelAlpha * 1.12, 0, 1)
-    const fontSize = 10.5 * clamp(cam.scale, 0.9, 1.2)
-    ctx.font = `${fontSize}px -apple-system, system-ui, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
-    // Halo behind label text so names stay readable over edges/nodes.
-    const halo = styles.getPropertyValue('--surface-color-alt')?.trim() || '#ffffff'
-    ctx.lineJoin = 'round'
-
-    const labelCandidates: LabelCandidate[] = []
-    const labelById = new Map<string, { node: GraphNode; label: string; x: number; y: number; alpha: number; active: boolean }>()
-
-    for (const n of graph.nodes) {
-      const sx = toScreenX(n.x)
-      const sy = toScreenY(n.y)
-      const r = radiusOf(n, cfg.display.nodeSize) * clamp(cam.scale, 0.15, 2.2)
-      const isHovered = n.id === hoverId
-      const isNear = isHovered || neighbors.has(n.id)
-      const isFocused = n.id === focus
-      const isFound = Boolean(found?.has(n.id))
-      const dimT = highlighting && !isNear ? hoverT : 0
-      const nodeAlpha = isFocused || isNear ? 1 : (1 - 0.9 * dimT) * (found && !isFound ? 0.15 : 1)
-      const color = n.id === centerId || isFocused ? accent : graphNodeColor(n.kind, nodeColor, faint, n.color ? readPaletteColor(n.color) : undefined)
-      ctx.globalAlpha = isHovered ? 1 : nodeAlpha
-      ctx.beginPath()
-      ctx.arc(sx, sy, r, 0, Math.PI * 2)
-      if (n.kind === 'unresolved') {
-        ctx.strokeStyle = isHovered ? accent : color
-        ctx.lineWidth = 1
-        ctx.stroke()
-      } else {
-        ctx.fillStyle = isHovered ? accent : color
-        ctx.fill()
-      }
-      if (centerId && n.id === centerId) {
-        ctx.globalAlpha = 1
-        ctx.strokeStyle = accent
-        ctx.lineWidth = 2
-        ctx.stroke()
-      }
-      if (n.pinned) {
-        ctx.globalAlpha = nodeAlpha * 0.7
-        ctx.strokeStyle = textColor
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.arc(sx, sy, r + 2.5, 0, Math.PI * 2)
-        ctx.stroke()
-        ctx.globalAlpha = nodeAlpha
-      }
-      if ((isFound || isFocused) && !isHovered) {
-        ctx.globalAlpha = 1
-        ctx.strokeStyle = accent
-        ctx.lineWidth = n.id === focus ? 3 : 1.5
-        ctx.beginPath()
-        ctx.arc(sx, sy, r + 3, 0, Math.PI * 2)
-        ctx.stroke()
-        ctx.globalAlpha = nodeAlpha
-      }
-      if (isHovered && hoverT > 0.01) {
-        ctx.globalAlpha = hoverT
-        ctx.strokeStyle = accent
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.arc(sx, sy, r + 3, 0, Math.PI * 2)
-        ctx.stroke()
-        ctx.globalAlpha = nodeAlpha
-      }
-
-      const zoomAlpha = n.degree >= 6 ? hubLabelAlpha : labelAlpha
-      const active = isHovered || (highlighting && neighbors.has(n.id)) || isFound
-      const thisLabelAlpha = active
-        ? Math.max(zoomAlpha, isFound ? 0.95 : hoverT)
-        : zoomAlpha * (highlighting ? 1 - 0.95 * hoverT : 0.78) * (found ? 0.25 : 1)
-      if (thisLabelAlpha <= 0.02) continue
-      const label = ellipsize(n.label)
-      const y = sy + r + 2
-      const priority =
-        (isHovered ? 1_000_000 : 0) +
-        (centerId === n.id || n.id === focus ? 500_000 : 0) +
-        (isFound ? 200_000 : 0) +
-        (active ? 100_000 : 0) +
-        n.degree * 100 - Math.hypot(sx - w / 2, sy - h / 2) * 0.01
-      labelCandidates.push({
-        id: n.id,
-        x: sx,
-        y,
-        width: ctx.measureText(label).width,
-        height: fontSize + 2,
-        priority
-      })
-      labelById.set(n.id, { node: n, label, x: sx, y, alpha: thisLabelAlpha, active })
-    }
-
-    const labelLimit = Math.max(16, Math.floor((w * h) / (highlighting ? 8500 : 6800)))
-    const visibleLabels = selectVisibleLabels(labelCandidates, labelLimit)
-    const orderedLabels = labelCandidates.sort((a, b) => a.priority - b.priority)
-    for (const candidate of orderedLabels) {
-      if (!visibleLabels.has(candidate.id)) continue
-      const rendered = labelById.get(candidate.id)
-      if (!rendered) continue
-      ctx.globalAlpha = rendered.alpha * (rendered.active ? 0.92 : 0.72)
-      ctx.strokeStyle = halo
-      ctx.lineWidth = 3.2
-      ctx.strokeText(rendered.label, rendered.x, rendered.y)
-      ctx.globalAlpha = rendered.alpha
-      ctx.fillStyle = textColor
-      ctx.fillText(rendered.label, rendered.x, rendered.y)
-    }
-    ctx.globalAlpha = 1
+    drawGraph(canvas, ctx, {
+      graph: visibleGraph(),
+      width: w,
+      height: h,
+      pixelRatio: canvas.ownerDocument.defaultView?.devicePixelRatio || 1,
+      camera: cameraRef.current,
+      display: configRef.current.display,
+      centerId: centerRef.current,
+      hoverId: id,
+      hover: t,
+      neighbors: neighborsRef.current,
+      found,
+      focusId: focus
+    }, drawCacheRef.current)
   }, [visibleGraph, drawable])
 
   /** Animate camera to frame all nodes (with padding), or the centred node's neighbourhood around it. */
@@ -610,17 +314,18 @@ export const GraphCanvas = ({
       const simulating = alphaRef.current > 0.02
       if (simulating && layout) {
         const graph = visibleGraph()
-        const loaded = loadedGraphRef.current
-        if (!loaded || loaded.nodes !== graph.nodes || loaded.edges !== graph.edges) {
-          layout.load(graph)
-          loadedGraphRef.current = { nodes: graph.nodes, edges: graph.edges }
-        } else layout.write(graph.nodes)
-        const dragId = dragRef.current?.id
-        alphaRef.current = layout.tick(configRef.current.forces, alphaRef.current, dragId ? graph.nodes.findIndex((n) => n.id === dragId) : -1)
-        layout.read(graph.nodes)
-        // sync positions back into the persistent store
-        for (const n of graph.nodes) {
-          posRef.current.set(n.id, { x: n.x, y: n.y, vx: n.vx, vy: n.vy })
+        try {
+          const loaded = loadedGraphRef.current
+          if (!loaded || loaded.nodes !== graph.nodes || loaded.edges !== graph.edges) {
+            layout.load(graph)
+            loadedGraphRef.current = { nodes: graph.nodes, edges: graph.edges }
+          } else if (movedRef.current) layout.write(graph.nodes)
+          movedRef.current = false
+          const dragId = dragRef.current?.id
+          alphaRef.current = layout.tick(configRef.current.forces, alphaRef.current, dragId ? edgeEnds(graph).index.get(dragId) ?? -1 : -1)
+          layout.read(graph.nodes)
+        } catch {
+          failLayoutRef.current()
         }
         again = true
         if (pendingFitRef.current) fitView(false, 1 - Math.exp(-dt / FIT_RESPONSE_MS))
@@ -657,8 +362,7 @@ export const GraphCanvas = ({
     }
     const fail = (): void => {
       if (!live) return
-      layoutFailedRef.current = true
-      setLayoutError(uiText('graph.layoutUnavailable'))
+      failLayoutRef.current()
       ensureRunning()
     }
     if (entry.kernel) attach(entry.kernel)
@@ -684,6 +388,7 @@ export const GraphCanvas = ({
   // unrelated realm writes (autosave, todos, …) must not make the layout boil.
   // Pins win over remembered sim positions; unpinned nodes rejoin the sim.
   const applyPins = React.useCallback((): void => {
+    movedRef.current = true
     for (const n of dataRef.current.nodes) {
       const pin = pinsRef.current[n.id]
       if (pin) {
@@ -692,7 +397,6 @@ export const GraphCanvas = ({
         n.y = pin.y
         n.vx = 0
         n.vy = 0
-        posRef.current.set(n.id, { x: pin.x, y: pin.y, vx: 0, vy: 0 })
       } else if (n.pinned) {
         n.pinned = false
       }
@@ -703,14 +407,14 @@ export const GraphCanvas = ({
     const hadNodes = dataRef.current.nodes.length > 0 && posRef.current.size > 0
     for (const n of data.nodes) {
       const prev = posRef.current.get(n.id)
+      if (prev === n) continue
       if (prev) {
         n.x = prev.x
         n.y = prev.y
         n.vx = prev.vx
         n.vy = prev.vy
-      } else {
-        posRef.current.set(n.id, { x: n.x, y: n.y, vx: n.vx, vy: n.vy })
       }
+      posRef.current.set(n.id, n)
     }
     dataRef.current = data
     applyPins()
@@ -742,7 +446,8 @@ export const GraphCanvas = ({
       startedAt: performance.now(),
       duration: Math.min(8000, Math.max(2400, order.length * 16)),
       order,
-      visibleCount: 1
+      visibleCount: 1,
+      slice: null
     }
     hoverRef.current = { id: null, t: 0 }
     neighborsRef.current = new Set()
@@ -890,15 +595,15 @@ export const GraphCanvas = ({
     const px = clientX - rect.left
     const py = clientY - rect.top
     const cam = cameraRef.current
-    const cfg = configRef.current
+    const size = configRef.current.display.nodeSize
+    const zoom = nodeScale(cam.scale)
     let best: GraphNode | null = null
     let bestD = Infinity
     for (const n of visibleGraph().nodes) {
-      const sx = n.x * cam.scale + cam.x
-      const sy = n.y * cam.scale + cam.y
-      const r = radiusOf(n, cfg.display.nodeSize) * clamp(cam.scale, 0.15, 2.2) + 6
-      const d = (sx - px) ** 2 + (sy - py) ** 2
-      if (d <= r * r && d < bestD) {
+      const d = (n.x * cam.scale + cam.x - px) ** 2 + (n.y * cam.scale + cam.y - py) ** 2
+      if (d >= bestD) continue
+      const r = radiusOf(n, size) * zoom + 6
+      if (d <= r * r) {
         best = n
         bestD = d
       }
@@ -912,9 +617,12 @@ export const GraphCanvas = ({
       hoverRef.current.id = id
       if (id) {
         const neighbors = new Set<string>()
-        for (const e of visibleGraph().edges) {
-          if (e.source === id) neighbors.add(e.target)
-          if (e.target === id) neighbors.add(e.source)
+        const graph = visibleGraph()
+        const { index, source, target } = edgeEnds(graph)
+        const at = index.get(id) ?? -1
+        for (let e = 0; e < source.length; e++) {
+          if (source[e] === at) neighbors.add(graph.edges[e].target)
+          if (target[e] === at) neighbors.add(graph.edges[e].source)
         }
         neighborsRef.current = neighbors
       }
@@ -956,7 +664,7 @@ export const GraphCanvas = ({
           node.y += dy / cam.scale
           node.vx = 0
           node.vy = 0
-          posRef.current.set(node.id, { x: node.x, y: node.y, vx: 0, vy: 0 })
+          movedRef.current = true
         }
         // Gentle reheat while dragging — a full kick makes the layout boil.
         alphaRef.current = Math.max(alphaRef.current, 0.3)
@@ -964,7 +672,7 @@ export const GraphCanvas = ({
       } else {
         cam.x += dx
         cam.y += dy
-        draw()
+        ensureRunning()
       }
       return
     }
@@ -984,6 +692,7 @@ export const GraphCanvas = ({
     // A dropped pinned node stays pinned at the new spot; Alt-drag pins.
     if (node.pinned || drag.alt) {
       node.pinned = true
+      movedRef.current = true
       onTogglePinRef.current?.(node.id, { x: node.x, y: node.y })
       draw()
     }
@@ -1019,6 +728,7 @@ export const GraphCanvas = ({
           if (choice === 'pin') {
             const next = !node.pinned
             node.pinned = next
+            movedRef.current = true
             onTogglePinRef.current?.(node.id, next ? { x: node.x, y: node.y } : null)
             if (next) ensureRunning()
             else kick()
@@ -1044,6 +754,7 @@ export const GraphCanvas = ({
         }
         if (choice === 'unpin-all') {
           for (const n of dataRef.current.nodes) n.pinned = false
+          movedRef.current = true
           onUnpinAllRef.current?.()
           kick()
         }

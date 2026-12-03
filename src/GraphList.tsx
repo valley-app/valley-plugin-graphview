@@ -6,9 +6,7 @@ import type { GraphConfig } from './types'
 import { CopyPlus, GraphIcon, MoreHorizontal, Pencil, Plus, Realm, Trash } from './icons'
 import { shownFiles } from './filters'
 import { useIndexEntries } from './useGraph'
-import { uiText } from './localization'
-
-const formatCount = (value: number): string => new Intl.NumberFormat(api.ui.language()).format(value)
+import { formatCount, uiText } from './localization'
 
 /** The row whose name is being typed: a graph's name, or the new graph at the end of the list. */
 type Editing = { kind: 'rename'; name: string } | { kind: 'new' } | null

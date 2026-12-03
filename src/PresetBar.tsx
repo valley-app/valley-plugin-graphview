@@ -4,7 +4,7 @@ import type { UiMenuItem } from '@valley/plugin-sdk'
 import { ChevronDown, GraphIcon } from './icons'
 import { uiText } from './localization'
 
-export interface GraphChoices {
+interface GraphChoices {
   active: string
   /** The Graphs list of the left sidebar, in its order. */
   graphs: string[]

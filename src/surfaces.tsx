@@ -4,110 +4,32 @@ import { METADATA_PANEL_SEGMENT_V1, provideBookmarkSurface, WORKSPACE_DETAILS_V1
 import { absoluteRealmPath, buildAppOpenUrl, type PluginLinkState } from '@valley/plugin-sdk/paths'
 import type { SlotId, WorkspaceViewStateValue } from '@valley/plugin-sdk/types'
 import { React, api } from './runtime'
-import { storeFor, useGraphPresets, type PresetStore, type StoreState } from './presets'
+import { storeFor } from './presets'
 import { GLOBAL_KEYS, LOCAL_KEYS, mergeConfig, readPins, writePins } from './settings'
 import { GRAPH_SECTIONS, type GraphSection } from './GraphControls'
 import { Copy, ExternalLink, FolderOpen, History, PinOff } from './icons'
-import { uiText } from './localization'
+import { formatCount, uiText } from './localization'
 import { getGraphIndex, type GraphIndex } from './indexOwner'
-import { createGraphProjection, findMatches } from './graphModel'
+import { createGraphProjection } from './graphModel'
 import { queryMatcher } from './filters'
-import { GraphSearchInput } from './GraphTabHeader'
-import { useGraphProjection, useIndexEntries, useNoteDocuments } from './useGraph'
+import { GraphSearch } from './GraphSearch'
+import { beforeEffect, commitGraphEdit, refuse } from './edits'
+import { animateGraph, notify, patchGraphSurface, subscribe, useGraphSurface, view } from './surfaceState'
+import { sharedRealms } from './useGraph'
+import type { ColorGroup, GraphData } from './types'
 import type { InteropValueSchema } from '@valley/plugin-sdk'
 
 const bookmarkStateSchema = {
-  "type": "object",
-  "properties": {
-    "preset": {
-      "type": "string"
-    },
-    "section": {
-      "type": "union",
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "centerId": {
-      "type": "string"
-    }
+  type: 'object',
+  properties: {
+    preset: { type: 'string' },
+    section: { type: 'union', anyOf: [{ type: 'string' }, { type: 'null' }] },
+    centerId: { type: 'string' }
   },
-  "required": [
-    "preset",
-    "section"
-  ],
-  "additionalProperties": false
+  required: ['preset', 'section'],
+  additionalProperties: false
 } satisfies InteropValueSchema
 
-
-
-interface GraphView { centerId: string | null; section: GraphSection | null; animationRun: number; search: string; focusId: string | null; focusRun: number }
-interface SurfaceState { views: Map<SlotId, GraphView>; listeners: Set<() => void> }
-function state(): SurfaceState { return api.runtime.getOrCreate('graphView.surfaces', () => ({ views: new Map(), listeners: new Set() })) }
-function view(surface: SlotId): GraphView {
-  let value = state().views.get(surface)
-  if (!value) { value = { centerId: null, section: surface === 'left_sidebar' ? 'graphs' : null, animationRun: 0, search: '', focusId: null, focusRun: 0 }; state().views.set(surface, value) }
-  return value
-}
-function notify(): void { state().listeners.forEach((listener) => listener()) }
-function subscribe(listener: () => void): () => void {
-  const listeners = state().listeners
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
-}
-export function patchGraphSurface(surface: SlotId, patch: Partial<GraphView>): void { Object.assign(view(surface), patch); notify() }
-export function readGraphSurface(surface: SlotId): GraphView { return { ...view(surface) } }
-
-/** A refusal raised before a command's first effect: the bus settles it as not-applied, never as an unknown outcome. */
-export const refuse = (code: string, message: string): Error => Object.assign(new Error(message), { code, outcome: 'not-applied' as const })
-const notApplied = (cause: unknown): unknown => (cause as { outcome?: unknown })?.outcome === 'not-applied' ? cause : Object.assign(refuse('GRAPH_UNAVAILABLE', cause instanceof Error ? cause.message : String(cause)), { cause })
-/** Runs the checks that precede a command's first effect, so any failure in them is a known no-effect refusal. */
-export function beforeEffect<T>(check: () => T): T {
-  try {
-    const result = check()
-    return (result instanceof Promise ? result.catch((cause: unknown) => { throw notApplied(cause) }) : result) as T
-  } catch (cause) { throw notApplied(cause) }
-}
-/**
- * Rolls the store (and any view change via `rollback`) back to `prior` after an
- * edit failed past its first effect, and returns the error to throw. The outcome
- * stays unknown, because some settings writes may already have landed; the
- * error says whether the rollback itself landed, so a double failure is diagnosable.
- */
-export async function abandonGraphEdit(store: PresetStore, prior: StoreState, cause: unknown, rollback: () => void = () => {}): Promise<Error> {
-  const message = cause instanceof Error ? cause.message : String(cause)
-  let restored = false
-  let rollbackError: unknown
-  try { await store.restore(prior); restored = true } catch (error) { rollbackError = error } finally { rollback() }
-  if (restored) return Object.assign(new Error(message), { cause, outcome: 'unknown' as const, rollback: 'restored' as const })
-  const rollbackMessage = rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
-  return Object.assign(new Error(`${message} Restoring the previous graph settings also failed: ${rollbackMessage}`), { cause, outcome: 'unknown' as const, rollback: 'failed' as const, rollbackError })
-}
-/**
- * Applies a graph edit and commits it. A failed commit rolls the store (and any
- * view change via `rollback`) back to `prior` and reports the outcome as unknown.
- */
-export async function commitGraphEdit(store: PresetStore, prior: StoreState, effect: () => void, rollback: () => void = () => {}): Promise<void> {
-  try {
-    effect()
-    await store.commit()
-  } catch (cause) {
-    throw await abandonGraphEdit(store, prior, cause, rollback)
-  }
-}
-export function animateGraph(surface: SlotId = 'main_workspace'): void {
-  patchGraphSurface(surface, { animationRun: view(surface).animationRun + 1 })
-}
-export function useGraphSurface(surface: SlotId): GraphView {
-  const [, update] = React.useReducer((n: number) => n + 1, 0)
-  React.useEffect(() => subscribe(update), [])
-  return view(surface)
-}
 const keysFor = (surface: SlotId) => surface === 'right_sidebar' ? LOCAL_KEYS : GLOBAL_KEYS
 const title = (surface: SlotId): string => uiText(surface === 'right_sidebar' ? 'auto.b2a4eaa0dd79' : 'auto.9a7405ebcedd')
 
@@ -146,41 +68,8 @@ async function validateCenter(value: unknown, index: GraphIndex): Promise<string
   }
   await index.ready()
   index.assertCurrent()
-  if (typeof value !== 'string' || (!value.startsWith('tag:') && !index.entries().some((entry) => entry.relPath === value))) throw refuse('GRAPH_NODE_UNAVAILABLE', uiText('surface.unavailable'))
+  if (typeof value !== 'string' || (!value.startsWith('tag:') && !index.entry(value))) throw refuse('GRAPH_NODE_UNAVAILABLE', uiText('surface.unavailable'))
   return value
-}
-
-export function GraphSearch(): React.ReactElement {
-  const entries = useIndexEntries()
-  const { documents, sources, error } = useNoteDocuments()
-  const { config } = useGraphPresets(GLOBAL_KEYS)
-  const { search, focusId, focusRun } = useGraphSurface('main_workspace')
-  const data = useGraphProjection(entries, config.filters, documents, config.plugins, config.colorGroups, config.sourceColors, sources)
-  const query = React.useDeferredValue(search)
-  const matches = React.useMemo(() => query.trim() ? findMatches(data, query) : [...data.nodes].sort((a, b) => a.label.localeCompare(b.label)).map((node) => node.id), [data, query])
-  const nodes = React.useMemo(() => new Map(data.nodes.map((node) => [node.id, node])), [data])
-  const index = focusId ? matches.indexOf(focusId) : -1
-  const focus = (id: string): void => patchGraphSurface('main_workspace', { focusId: id, focusRun: focusRun + 1 })
-  return <div className="graphview-panel graphview-search-panel">
-    <GraphSearchInput find={{
-      value: search, count: matches.length, index,
-      onChange: (value) => patchGraphSurface('main_workspace', { search: value, focusId: null }),
-      onStep: (delta) => {
-        if (matches.length) focus(matches[index < 0 ? (delta > 0 ? 0 : matches.length - 1) : (index + delta + matches.length) % matches.length])
-      }
-    }} />
-    {error ? <p role="alert" className="graphview-hint graphview-alert">{uiText('graph.plugins.failed')} {error}</p> : null}
-    <div className="graphview-search-results" aria-label={uiText('graph.find.results')}>
-      {matches.map((id) => {
-        const node = nodes.get(id)!
-        return <button type="button" key={id} className={`graphview-search-result${id === focusId ? ' active' : ''}`} aria-pressed={id === focusId} onClick={() => focus(id)} title={node.path ?? node.label}>
-          <span>{node.label}</span>
-          {node.path && node.path !== node.label ? <small>{node.path}</small> : null}
-        </button>
-      })}
-      {!matches.length ? <p className="graphview-hint">{uiText('graph.find.none')}</p> : null}
-    </div>
-  </div>
 }
 
 function GraphInfo({ read }: { read: () => { summary: PluginProperty[]; breakdown: PluginProperty[] } }): React.ReactElement {
@@ -188,7 +77,7 @@ function GraphInfo({ read }: { read: () => { summary: PluginProperty[]; breakdow
   const { summary, breakdown } = read()
   const rows = (fields: PluginProperty[]) => <dl className="props-info-table">{fields.map((field) => <div className="props-info-row" key={field.id}>
     <dt className="props-info-key">{field.label}</dt>
-    <dd className="props-info-value">{typeof field.value === 'number' ? new Intl.NumberFormat(api.ui.language()).format(field.value) : String(field.value ?? '')}</dd>
+    <dd className="props-info-value">{typeof field.value === 'number' ? formatCount(field.value) : String(field.value ?? '')}</dd>
   </div>)}</dl>
   return <div className="right-panel-body props-info graphview-info">
     {rows(summary)}
@@ -201,20 +90,26 @@ interface EditInput { subject: PluginInspectionSubject; values: { config?: unkno
 
 export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
   const index = getGraphIndex(pluginApi)
-  const projection = createGraphProjection()
-  const readInfo = () => {
-    const { config, active: name } = storeFor(GLOBAL_KEYS).get()
-    const { sources } = index.getDocuments()
-    const data = projection.update(index.entries(), config.filters, index.getDocuments().documents, config.plugins, config.colorGroups, config.sourceColors, sources)
-    const groups = config.colorGroups.filter((group) => group.query.trim())
-    const matchers = groups.map((group) => queryMatcher(group.query))
-    const counts = groups.map(() => 0)
+  const projection = createGraphProjection(sharedRealms())
+  let counted: { data: GraphData; groups: readonly ColorGroup[]; counts: number[]; ungrouped: number } | undefined
+  const countGroups = (data: GraphData, groups: readonly ColorGroup[]) => {
+    if (counted?.data === data && counted.groups === groups) return counted
+    const matchers = groups.filter((group) => group.query.trim()).map((group) => queryMatcher(group.query))
+    const counts = matchers.map(() => 0)
     let ungrouped = 0
     for (const node of data.nodes) {
       const group = matchers.findIndex((match) => match(node))
       if (group < 0) ungrouped++
       else counts[group]++
     }
+    return counted = { data, groups, counts, ungrouped }
+  }
+  const readInfo = () => {
+    const { config, active: name } = storeFor(GLOBAL_KEYS).get()
+    const { sources } = index.getDocuments()
+    const data = projection.update(index.entries(), config.filters, index.getDocuments().documents, config.plugins, config.colorGroups, config.sourceColors, sources)
+    const groups = config.colorGroups.filter((group) => group.query.trim())
+    const { counts, ungrouped } = countGroups(data, config.colorGroups)
     const field = (id: string, label: string, value: string | number): PluginProperty => ({ id, label, value, readOnly: true })
     return {
       summary: [
@@ -239,7 +134,7 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
       const current = view(surface)
       const presets = storeFor(keysFor(surface)).get()
       const centerId = current.centerId ?? (surface === 'right_sidebar' ? pluginApi.getState().activePath : null)
-      const entry = index.entries().find((entry) => entry.relPath === centerId)
+      const entry = centerId ? index.entry(centerId) : undefined
       // Saved graphs own their settings, so the view names the graph and the
       // open section — restoring never rolls a graph back to an old snapshot.
       const state = { preset: presets.active, section: current.section } as unknown as PluginLinkState
@@ -259,7 +154,7 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
       }
       patchGraphSurface(surface, { centerId, section: GRAPH_SECTIONS.includes(raw.section as GraphSection) ? raw.section as GraphSection : null })
     }
-  }, { stateSchema: bookmarkStateSchema, itemStateSchema: { ...bookmarkStateSchema, required: [...bookmarkStateSchema.required, "centerId"] }, description: snapshot => String(snapshot.view.preset || uiText('bookmark.view')) })))
+  }, { stateSchema: bookmarkStateSchema, itemStateSchema: { ...bookmarkStateSchema, required: [...bookmarkStateSchema.required, 'centerId'] }, description: snapshot => String(snapshot.view.preset || uiText('bookmark.view')) })))
   offs.push(pluginApi.interop.extensions.provide(WORKSPACE_DETAILS_V1, {
     id: 'graphView.details', label: 'Graph', labelKey: 'auto.9a7405ebcedd', pluginViews: true,
     items: [
@@ -270,7 +165,7 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
     ],
     defaultItems: ['nodes', 'links'], subscribe,
     getSnapshot: () => ({ items: Object.fromEntries(readInfo().summary.map((field) => [field.id, {
-      text: field.id === 'name' ? String(field.value) : `${field.label}: ${new Intl.NumberFormat(pluginApi.ui.language()).format(Number(field.value))}`
+      text: field.id === 'name' ? String(field.value) : `${field.label}: ${formatCount(Number(field.value))}`
     }])) })
   }))
   offs.push(pluginApi.interop.extensions.provide(METADATA_PANEL_SEGMENT_V1, {
@@ -318,5 +213,5 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
       return { value: { updated: Object.keys(values) }, revert: { label: uiText('surface.edit'), run: async () => { await store.restore(prior); patchGraphSurface(subject.surface, previousView) } } }
     }
   }))
-  return () => { active = false; offs.forEach((off) => off()); projection.dispose() }
+  return () => { active = false; offs.forEach((off) => off()); projection.dispose(); counted = undefined }
 }

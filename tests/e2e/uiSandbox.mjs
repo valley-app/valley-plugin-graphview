@@ -23,7 +23,8 @@ export default async function () {
     hostSetup: 'api.wasm ??= { list: () => [] };',
     entry: `
       import { initRuntime } from ${JSON.stringify(path.join(root, 'src/runtime.ts'))};
-      import { GraphTabHeader, GraphSearchInput } from ${JSON.stringify(path.join(root, 'src/GraphTabHeader.tsx'))};
+      import { GraphTabHeader } from ${JSON.stringify(path.join(root, 'src/GlobalGraph.tsx'))};
+      import { GraphSearchInput } from ${JSON.stringify(path.join(root, 'src/GraphSearch.tsx'))};
       import { GraphNameBar } from ${JSON.stringify(path.join(root, 'src/PresetBar.tsx'))};
       import { GraphCanvas } from ${JSON.stringify(path.join(root, 'src/GraphCanvas.tsx'))};
       import { buildGraph } from ${JSON.stringify(path.join(root, 'src/graphModel.ts'))};

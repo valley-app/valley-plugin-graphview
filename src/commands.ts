@@ -2,7 +2,8 @@ import type { PluginCommand, ValleyPluginApi } from '@valley/plugin-sdk'
 import type { CommandSideEffect } from '@valley/plugin-sdk/commands'
 import { GLOBAL_KEYS, LOCAL_KEYS, readPins, pinsKeyFor } from './settings'
 import { deleteLocalCopy, renameLocalCopy, storeFor } from './presets'
-import { abandonGraphEdit, beforeEffect, commitGraphEdit, patchGraphSurface, readGraphSurface, refuse } from './surfaces'
+import { abandonGraphEdit, beforeEffect, commitGraphEdit, refuse } from './edits'
+import { patchGraphSurface, readGraphSurface } from './surfaceState'
 import { uiText } from './localization'
 import { getGraphIndex } from './indexOwner'
 
@@ -120,7 +121,7 @@ export function registerGraphCommands(api: ValleyPluginApi): () => void {
         const previousCenter = beforeEffect(() => {
           if (!active) throw refuse('GRAPH_UNAVAILABLE', uiText('surface.unavailable'))
           index.assertCurrent()
-          if (!index.entries().some((entry) => entry.relPath === path)) throw refuse('GRAPH_NODE_UNAVAILABLE', uiText('surface.unavailable'))
+          if (!index.entry(path)) throw refuse('GRAPH_NODE_UNAVAILABLE', uiText('surface.unavailable'))
           return readGraphSurface('main_workspace').centerId
         })
         const { store, previous, revert: config } = await setQuery(`path:"${path}"`)

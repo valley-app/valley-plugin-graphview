@@ -8,6 +8,7 @@ function createOwner(api: ValleyPluginApi, retired: Promise<void> | undefined, o
   let disposal: Promise<void> | undefined
   let source = index.getSnapshot().entries
   let entries: IndexEntry[] = []
+  let byPath: Map<string, IndexEntry> | undefined
   let documents = { documents: [] as NoteDocument[], sources: [] as NoteDocumentSource[], error: '' }
   const documentListeners = new Set<() => void>()
   const cleanups = new Set<() => void>()
@@ -97,8 +98,13 @@ function createOwner(api: ValleyPluginApi, retired: Promise<void> | undefined, o
     status: (): 'loading' | 'ready' | 'error' => index.getSnapshot().status,
     entries(): IndexEntry[] {
       const next = index.getSnapshot().entries
-      if (source !== next) { source = next; entries = next.map(entry => ({ ...entry, title: entry.title ?? '', kind: entry.kind ?? 'other', mtimeMs: entry.mtimeMs ?? 0 })) }
+      if (source !== next) { source = next; byPath = undefined; entries = next.map(entry => ({ ...entry, title: entry.title ?? '', kind: entry.kind ?? 'other', mtimeMs: entry.mtimeMs ?? 0 })) }
       return entries
+    },
+    entry(path: string): IndexEntry | undefined {
+      const current = owner.entries()
+      byPath ??= new Map(current.map(entry => [entry.relPath, entry]))
+      return byPath.get(path)
     },
     assertCurrent,
     ready(): Promise<void> {
