@@ -1,10 +1,20 @@
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import { noteDocumentId, parseNoteDocumentId, type NoteDocument, type NoteDocumentSource } from '@valley/plugin-sdk'
+import { isPluginDocument } from './filters'
 import type { FilterState, GraphEdge, GraphNode } from './types'
 
 function basename(relPath: string): string {
   const seg = relPath.split('/').pop() ?? relPath
   return seg.replace(/\.[^.]+$/, '').toLowerCase()
+}
+
+/** Every name a link may give a file: its path and each end of it, with and without the extension (`b/c.pdf`, `c.pdf`, `b/c`, `c`). */
+function pathKeys(relPath: string): string[] {
+  const path = relPath.toLowerCase()
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const dot = name.lastIndexOf('.')
+  const forms = dot > 0 ? [path, path.slice(0, path.length - (name.length - dot))] : [path]
+  return forms.flatMap((form) => form.split('/').map((_, index, parts) => parts.slice(index).join('/')))
 }
 
 /** What a node shows before filters, colors and links decide the rest. */
@@ -66,7 +76,7 @@ const sameEntryName = (input: EntryInput, entry: IndexEntry): boolean => input.i
 const entryInput = (entry: IndexEntry): EntryInput => ({
   id: entry.relPath, title: entry.title, kind: entry.kind, createdAt: createdAtOf(entry),
   aliases: [...entry.aliases ?? []], tags: [...entry.tags ?? []], links: [...entry.links ?? []],
-  keys: [basename(entry.relPath), entry.title.toLowerCase(), entry.relPath.toLowerCase(), ...(entry.aliases ?? []).map(alias => alias.toLowerCase())].filter(Boolean)
+  keys: [...new Set([...pathKeys(entry.relPath), entry.title.toLowerCase(), ...(entry.aliases ?? []).map(alias => alias.toLowerCase())])].filter(Boolean)
 })
 
 const documentLinks = (document: NoteDocument): string[] => document.resolvedLinks ?? document.links
@@ -106,7 +116,7 @@ function createRealmModel() {
     return names
   }
 
-  /** Nodes and links before the view's filters. `IndexEntry.links` (lowercased basenames) resolve back to real entries. */
+  /** Nodes and links before the view's filters. `IndexEntry.links` (lowercased targets, folders and extension as written) resolve back to real entries. */
   function build({ filters, plugins = {} }: RealmRequest, renamed: boolean): Realm {
     const drafts: Draft[] = []
     const index = new Map<string, number>()
@@ -121,8 +131,9 @@ function createRealmModel() {
     }
 
     for (const entry of entries) {
-      if (entry.kind === 'view' || entry.kind === 'other' || (entry.kind === 'asset' && !filters.showAttachments)) continue
-      add({ id: entry.id, label: entry.title || basename(entry.id), kind: entry.kind === 'asset' ? 'attachment' : 'note', path: entry.id, tags: entry.tags, createdAt: entry.createdAt })
+      const attachment = entry.kind === 'asset' && !isPluginDocument(entry)
+      if (entry.kind === 'view' || entry.kind === 'other' || (attachment && !filters.showAttachments)) continue
+      add({ id: entry.id, label: entry.title || basename(entry.id), kind: attachment ? 'attachment' : 'note', path: entry.id, tags: entry.tags, createdAt: entry.createdAt })
     }
     const shownDocuments = documents.filter(document => plugins[document.ref.pluginId] !== false)
     for (const document of shownDocuments) {

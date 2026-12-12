@@ -10,7 +10,7 @@ import { GraphLegend, usePins } from './GlobalGraph'
 import { uiText } from './localization'
 import type { CSSProperties } from 'react'
 import { LinkDirection } from './icons'
-import { patchGraphSurface, useGraphSurface } from './surfaceState'
+import { localCenter, patchGraphSurface, useGraphSurface } from './surfaceState'
 
 /**
  * Right-sidebar panel: the neighborhood of the active file, with its own
@@ -20,12 +20,12 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
   const entries = useIndexEntries()
   const { documents, sources } = useNoteDocuments()
   const currentPath = useActivePath()
-  const { centerId, section } = useGraphSurface('right_sidebar')
-  const previousPath = React.useRef(currentPath)
+  const { section, centerId, followsPath } = useGraphSurface('right_sidebar')
+  // A centre picked on another file is forgotten once a different file is active.
   React.useEffect(() => {
-    if (previousPath.current !== currentPath) { previousPath.current = currentPath; patchGraphSurface('right_sidebar', { centerId: null }) }
-  }, [currentPath])
-  const activePath = centerId ?? currentPath
+    if (centerId && followsPath !== currentPath) patchGraphSurface('right_sidebar', { centerId: null, followsPath: null })
+  }, [centerId, followsPath, currentPath])
+  const activePath = localCenter(currentPath)
   const presets = useGraphPresets(LOCAL_KEYS)
   const globalPresets = useGraphPresets(GLOBAL_KEYS)
   // The Graphs list, in its order; graphs only the local graph ever had follow it.

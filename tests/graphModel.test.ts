@@ -6,7 +6,7 @@ import type { IndexEntry } from '@valley/plugin-sdk/types'
 import { buildGraph, createGraphProjection } from '../src/graphModel'
 import { createRealmPool } from '../src/realmModel'
 import { localSubgraph } from '../src/topology'
-import { filterCounts, queryMatcher } from '../src/filters'
+import { filterCounts, isPluginDocument, queryMatcher, shownFiles } from '../src/filters'
 import type { FilterRule, FilterState } from '../src/types'
 import { noteDocumentId, type NoteDocument } from '@valley/plugin-sdk'
 import { paletteRef } from '@valley/plugin-sdk/palette'
@@ -15,8 +15,8 @@ function note(relPath: string, extra: Partial<IndexEntry> = {}): IndexEntry {
   return { relPath, title: relPath.split('/').pop()!.replace(/\.md$/, ''), kind: 'note', mtimeMs: 0, ...extra }
 }
 
-function asset(relPath: string): IndexEntry {
-  return { relPath, title: relPath.split('/').pop()!, kind: 'asset', mtimeMs: 0 }
+function asset(relPath: string, extra: Partial<IndexEntry> = {}): IndexEntry {
+  return { relPath, title: relPath.split('/').pop()!, kind: 'asset', mtimeMs: 0, ...extra }
 }
 
 const rule = (query: string, exclude = false): FilterRule => ({ id: query, query, exclude })
@@ -92,6 +92,18 @@ describe('buildGraph', () => {
     expect(g.nodes.find((n) => n.id === 'A.md')?.degree).toBe(1)
   })
 
+  it('resolves a link with folders and an extension to that file, not to a note of the same name', () => {
+    const entries = [
+      note('Board.md', { links: ['docs/pdf/sample.pdf', 'pdf/sample.pdf', 'sample.pdf', 'sample'] }),
+      note('markdown/sample.markdown', { title: 'sample' }),
+      asset('docs/pdf/Sample.pdf', { title: 'Sample' })
+    ]
+    const g = buildGraph(entries, { ...FILTERS, showAttachments: true })
+    expect(ids(g)).toEqual(['Board.md', 'docs/pdf/Sample.pdf', 'markdown/sample.markdown'])
+    expect(g.edges).toEqual([{ source: 'Board.md', target: 'docs/pdf/Sample.pdf' }, { source: 'Board.md', target: 'markdown/sample.markdown' }])
+    expect(ids(buildGraph([note('A.md', { links: ['notes/b'] }), note('x/notes/B.md')], FILTERS))).toEqual(['A.md', 'x/notes/B.md'])
+  })
+
   it('creates unresolved nodes unless existingOnly', () => {
     const entries = [note('A.md', { links: ['ghost'] })]
     expect(ids(buildGraph(entries, FILTERS))).toEqual(['??:ghost', 'A.md'])
@@ -102,6 +114,25 @@ describe('buildGraph', () => {
     const entries = [note('A.md'), asset('img.png')]
     expect(ids(buildGraph(entries, FILTERS))).toEqual(['A.md'])
     expect(ids(buildGraph(entries, { ...FILTERS, showAttachments: true }))).toEqual(['A.md', 'img.png'])
+  })
+
+  it('draws a plugin file type that links out as a document even with attachments hidden', () => {
+    const board = asset('Boards/Plan.board', { links: ['a'] })
+    const entries = [note('A.md'), note('B.md'), board, asset('img.png'), asset('Boards/Blank.board', { links: [] })]
+    for (const filters of [FILTERS, { ...FILTERS, showOrphans: false }]) {
+      const graph = buildGraph(entries, filters)
+      expect(graph.nodes.find((node) => node.id === 'Boards/Plan.board')).toMatchObject({ kind: 'note', path: 'Boards/Plan.board' })
+      expect(graph.edges).toContainEqual({ source: 'Boards/Plan.board', target: 'A.md' })
+      expect(ids(graph)).not.toContain('img.png')
+      expect(ids(graph)).not.toContain('Boards/Blank.board')
+    }
+    const shown = buildGraph(entries, { ...FILTERS, showAttachments: true })
+    expect(shown.nodes.find((node) => node.id === 'Boards/Plan.board')!.kind).toBe('note')
+    expect(shown.nodes.find((node) => node.id === 'img.png')!.kind).toBe('attachment')
+    expect(shownFiles(entries, { base: '', rules: [] }, false)).toBe(3)
+    expect(shownFiles(entries, { base: '', rules: [] }, true)).toBe(5)
+    expect(filterCounts(entries, { base: 'path:Boards/', rules: [] }, false).base).toBe(1)
+    expect([isPluginDocument(board), isPluginDocument(asset('img.png')), isPluginDocument(note('A.md', { links: ['b'] }))]).toEqual([true, false, false])
   })
 
   it('adds tag nodes when showTags', () => {

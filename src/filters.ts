@@ -116,8 +116,11 @@ const entryTarget = (entry: IndexEntry): QueryTarget => ({
   tags: entry.tags ?? []
 })
 
+/** A plugin document: a non-note file whose type declares links (a drawing that links notes). It is drawn and counted like a note; files without links stay attachments. */
+export const isPluginDocument = (entry: Pick<IndexEntry, 'kind' | 'links'>): boolean => entry.kind === 'asset' && (entry.links?.length ?? 0) > 0
+
 const isCounted = (entry: IndexEntry, showAttachments: boolean): boolean =>
-  entry.kind !== 'view' && entry.kind !== 'other' && (entry.kind !== 'asset' || showAttachments)
+  entry.kind !== 'view' && entry.kind !== 'other' && (entry.kind !== 'asset' || showAttachments || isPluginDocument(entry))
 
 /** Realm files of the base and what each row changes — tags, unresolved links
  *  and plugin items are not files, so they are not counted. */

@@ -13,7 +13,7 @@ import { register as registerGraph } from '../src/index'
 import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_DETAILS_V1 } from '@valley/plugin-sdk'
 import { GraphSearch } from '../src/GraphSearch'
 import { graphSurfaceActions, registerGraphSurfaces } from '../src/surfaces'
-import { useGraphSurface } from '../src/surfaceState'
+import { localCenter, patchGraphSurface, readGraphSurface, useGraphSurface } from '../src/surfaceState'
 import { DEFAULT_CONFIG, GLOBAL_KEYS, LOCAL_KEYS, readActiveGraph, readConfig, readSavedGraphs } from '../src/settings'
 import { PresetStore, storeFor, useGraphPresets } from '../src/presets'
 import { useNoteDocuments } from '../src/useGraph'
@@ -884,6 +884,21 @@ describe('local graph sidebar', () => {
     await waitFor(() => expect(container.querySelector('.graphview-empty')?.textContent).toBe('This file is not part of the graph.'))
     await act(async () => { mock.emitState({ activePath: FOCUS_PATH }); await new Promise((resolve) => setTimeout(resolve, 0)) })
     expect(container.querySelector('.graphview-empty')).toBeNull()
+  })
+
+  it('centres on the active file, not on a centre kept from another file', async () => {
+    const mock = setup()
+    mock.emitState({ activePath: FOCUS_PATH })
+    patchGraphSurface('right_sidebar', { centerId: 'Quiz/Mosses.quiz' })
+    expect(localCenter(FOCUS_PATH)).toBe('Quiz/Mosses.quiz')
+    expect(localCenter('Other.md')).toBe('Other.md')
+    render(React.createElement(LocalGraph))
+    await act(async () => { mock.emitState({ activePath: 'Other.md' }); await new Promise((resolve) => setTimeout(resolve, 0)) })
+    expect(readGraphSurface('right_sidebar')).toMatchObject({ centerId: null, followsPath: null })
+    await act(async () => { mock.emitState({ activePath: FOCUS_PATH }); await new Promise((resolve) => setTimeout(resolve, 0)) })
+    expect(localCenter(FOCUS_PATH)).toBe(FOCUS_PATH)
+    act(() => { patchGraphSurface('right_sidebar', { centerId: 'Stale.md', followsPath: null }) })
+    expect(localCenter(FOCUS_PATH)).toBe(FOCUS_PATH)
   })
 
   it('keeps both local header rows visible when no file is active', async () => {
