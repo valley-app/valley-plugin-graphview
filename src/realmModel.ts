@@ -1,5 +1,6 @@
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import { noteDocumentId, parseNoteDocumentId, type NoteDocument, type NoteDocumentSource } from '@valley/plugin-sdk'
+import { isPluginDocument } from './filters'
 import type { FilterState, GraphEdge, GraphNode } from './types'
 
 function basename(relPath: string): string {
@@ -121,8 +122,9 @@ function createRealmModel() {
     }
 
     for (const entry of entries) {
-      if (entry.kind === 'view' || entry.kind === 'other' || (entry.kind === 'asset' && !filters.showAttachments)) continue
-      add({ id: entry.id, label: entry.title || basename(entry.id), kind: entry.kind === 'asset' ? 'attachment' : 'note', path: entry.id, tags: entry.tags, createdAt: entry.createdAt })
+      const attachment = entry.kind === 'asset' && !isPluginDocument(entry)
+      if (entry.kind === 'view' || entry.kind === 'other' || (attachment && !filters.showAttachments)) continue
+      add({ id: entry.id, label: entry.title || basename(entry.id), kind: attachment ? 'attachment' : 'note', path: entry.id, tags: entry.tags, createdAt: entry.createdAt })
     }
     const shownDocuments = documents.filter(document => plugins[document.ref.pluginId] !== false)
     for (const document of shownDocuments) {
