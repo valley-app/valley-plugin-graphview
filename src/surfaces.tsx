@@ -14,7 +14,7 @@ import { createGraphProjection } from './graphModel'
 import { queryMatcher } from './filters'
 import { GraphSearch } from './GraphSearch'
 import { beforeEffect, commitGraphEdit, refuse } from './edits'
-import { animateGraph, notify, patchGraphSurface, subscribe, useGraphSurface, view } from './surfaceState'
+import { animateGraph, localCenter, notify, patchGraphSurface, subscribe, useGraphSurface, view } from './surfaceState'
 import { sharedRealms } from './useGraph'
 import type { ColorGroup, GraphData } from './types'
 import type { InteropValueSchema } from '@valley/plugin-sdk'
@@ -133,7 +133,7 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
     getSnapshot: () => {
       const current = view(surface)
       const presets = storeFor(keysFor(surface)).get()
-      const centerId = current.centerId ?? (surface === 'right_sidebar' ? pluginApi.getState().activePath : null)
+      const centerId = surface === 'right_sidebar' ? localCenter(pluginApi.getState().activePath) : current.centerId
       const entry = centerId ? index.entry(centerId) : undefined
       // Saved graphs own their settings, so the view names the graph and the
       // open section — restoring never rolls a graph back to an old snapshot.
@@ -143,7 +143,8 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
     restore: async (raw, _instanceId, options) => {
       assertActive()
       const store = storeFor(keysFor(surface))
-      const centerId = await validateCenter(raw.centerId, index)
+      // A resumed right sidebar follows the active file; only an explicit restore picks its centre.
+      const centerId = surface === 'right_sidebar' && options?.background ? null : await validateCenter(raw.centerId, index)
       assertActive()
       // The active graph is saved with the settings. A resume that arrives with the tab it
       // opens must not undo the graph that was just picked in the list.
@@ -208,7 +209,7 @@ export function registerGraphSurfaces(pluginApi: ValleyPluginApi): () => void {
       await commitGraphEdit(store, prior, () => {
         if (values.preset !== undefined) store.select(values.preset)
         if (config !== undefined) store.apply(config)
-        patchGraphSurface(subject.surface, { centerId })
+        patchGraphSurface(subject.surface, validated ? { centerId } : { centerId, followsPath: previousView.followsPath })
       }, () => patchGraphSurface(subject.surface, previousView))
       return { value: { updated: Object.keys(values) }, revert: { label: uiText('surface.edit'), run: async () => { await store.restore(prior); patchGraphSurface(subject.surface, previousView) } } }
     }

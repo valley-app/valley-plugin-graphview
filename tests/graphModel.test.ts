@@ -92,6 +92,18 @@ describe('buildGraph', () => {
     expect(g.nodes.find((n) => n.id === 'A.md')?.degree).toBe(1)
   })
 
+  it('resolves a link with folders and an extension to that file, not to a note of the same name', () => {
+    const entries = [
+      note('Board.md', { links: ['docs/pdf/sample.pdf', 'pdf/sample.pdf', 'sample.pdf', 'sample'] }),
+      note('markdown/sample.markdown', { title: 'sample' }),
+      asset('docs/pdf/Sample.pdf', { title: 'Sample' })
+    ]
+    const g = buildGraph(entries, { ...FILTERS, showAttachments: true })
+    expect(ids(g)).toEqual(['Board.md', 'docs/pdf/Sample.pdf', 'markdown/sample.markdown'])
+    expect(g.edges).toEqual([{ source: 'Board.md', target: 'docs/pdf/Sample.pdf' }, { source: 'Board.md', target: 'markdown/sample.markdown' }])
+    expect(ids(buildGraph([note('A.md', { links: ['notes/b'] }), note('x/notes/B.md')], FILTERS))).toEqual(['A.md', 'x/notes/B.md'])
+  })
+
   it('creates unresolved nodes unless existingOnly', () => {
     const entries = [note('A.md', { links: ['ghost'] })]
     expect(ids(buildGraph(entries, FILTERS))).toEqual(['??:ghost', 'A.md'])
