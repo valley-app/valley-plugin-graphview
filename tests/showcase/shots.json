@@ -1,0 +1,120 @@
+{
+  "realm": "preview",
+  "viewport": {
+    "width": 1600,
+    "height": 1000,
+    "deviceScaleFactor": 1
+  },
+  "themes": [
+    "dark",
+    "light"
+  ],
+  "shots": [
+    {
+      "name": "graph",
+      "alt": "The graph of a studio's notes: people, clients, topics, meetings, tasks, portfolio and journal in their own colors",
+      "steps": [
+        "key:Escape",
+        "right:graphView",
+        "hclick:.tab-icon-tab[aria-label=\"Properties\"]",
+        "hclick:.props-seg-btn|Search",
+        "peval:graphView|(()=>{const i=document.querySelector('input');const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(i,'');i.dispatchEvent(new Event('input',{bubbles:true}));i.blur();return true})()|props",
+        "wait:500",
+        "close:",
+        "side:graphView",
+        "click:graphView|.graphview-chip|Graphs|left_sidebar",
+        "click:graphView|.graphview-graph-name|Studio map|left_sidebar",
+        "wait:1000",
+        "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+        "wait:800",
+        "open:graphView",
+        "close:",
+        "wait:8000"
+      ]
+    },
+    {
+      "name": "filters",
+      "alt": "Filters of a saved graph: a main row, rows that add or take away files, and switches for orphans, attachments and tags",
+      "steps": [
+        "key:Escape",
+        "right:graphView",
+        "hclick:.tab-icon-tab[aria-label=\"Properties\"]",
+        "hclick:.props-seg-btn|Search",
+        "peval:graphView|(()=>{const i=document.querySelector('input');const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(i,'');i.dispatchEvent(new Event('input',{bubbles:true}));i.blur();return true})()|props",
+        "wait:500",
+        "close:",
+        "side:graphView",
+        "click:graphView|.graphview-chip|Graphs|left_sidebar",
+        "click:graphView|.graphview-graph-name|Client work|left_sidebar",
+        "wait:1000",
+        "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+        "wait:800",
+        "open:graphView",
+        "click:graphView|.graphview-chip|Filters|left_sidebar",
+        "wait:8000"
+      ]
+    },
+    {
+      "name": "groups",
+      "alt": "Color groups that color notes by query, with the legend on the graph",
+      "steps": [
+        "key:Escape",
+        "right:graphView",
+        "hclick:.tab-icon-tab[aria-label=\"Properties\"]",
+        "hclick:.props-seg-btn|Search",
+        "peval:graphView|(()=>{const i=document.querySelector('input');const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(i,'');i.dispatchEvent(new Event('input',{bubbles:true}));i.blur();return true})()|props",
+        "wait:500",
+        "close:",
+        "side:graphView",
+        "click:graphView|.graphview-chip|Graphs|left_sidebar",
+        "click:graphView|.graphview-graph-name|Studio map|left_sidebar",
+        "wait:1000",
+        "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+        "wait:800",
+        "open:graphView",
+        "click:graphView|.graphview-chip|Color groups|left_sidebar",
+        "wait:8000"
+      ]
+    },
+    {
+      "name": "local",
+      "alt": "A note with its local graph in the right sidebar: the clients, topics, tasks, posts and meetings it links to",
+      "steps": [
+        "key:Escape",
+        "close:",
+        "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+        "wait:800",
+        "cmd:file:open|{\"path\":\"People/Priya.md\"}",
+        "wait:2500",
+        "right:graphView",
+        "drag:.right-sidebar-resizer|1080",
+        "hclick:.tab-icon-tab[aria-label=\"Properties\"]",
+        "wait:600",
+        "hclick:.tab-icon-tab[aria-label=\"Graph View\"]",
+        "wait:8000"
+      ]
+    },
+    {
+      "name": "search",
+      "alt": "Find in graph: matching notes listed in the sidebar and highlighted in the graph",
+      "steps": [
+        "key:Escape",
+        "close:",
+        "side:graphView",
+        "click:graphView|.graphview-chip|Graphs|left_sidebar",
+        "click:graphView|.graphview-graph-name|Studio map|left_sidebar",
+        "wait:1000",
+        "eval:document.querySelectorAll('.tab-close').forEach(b=>b.click()),true",
+        "wait:800",
+        "open:graphView",
+        "close:",
+        "hclick:button[aria-label=\"Toggle right sidebar\"]",
+        "drag:.right-sidebar-resizer|1310",
+        "hclick:.tab-icon-tab[aria-label=\"Properties\"]",
+        "hclick:.props-seg-btn|Search",
+        "peval:graphView|(()=>{const i=document.querySelector('input');const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(i,'poster');i.dispatchEvent(new Event('input',{bubbles:true}));i.blur();return true})()|props",
+        "wait:8000"
+      ]
+    }
+  ]
+}

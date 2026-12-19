@@ -1,17 +1,118 @@
-# Graph View
+<p align="center">
+  <img src="gallery/icon.svg" width="80" height="80" alt="">
+</p>
 
-Knowledge graph of the realm with filters, color groups, saved graphs, and a per-file local graph.
+<h1 align="center">Graph View</h1>
 
-## Using the graph
+<p align="center">
+  See how your notes connect: a graph of the whole realm with saved graphs, filters and color groups, and a local graph that follows the note you are reading.
+</p>
 
-- **Saved graphs.** The Graphs section lists every graph with the files it shows; the Valley icon marks graphs that start from the whole realm. Click a row to open its graph in the workspace and double-click it (or F2) to rename it in place; its ⋯ button, or a right-click, offers Open, Rename, Duplicate and Delete (after a confirmation); dragging a row (or ⌥ with the arrow keys) reorders it; `+` starts a new graph from the whole realm. A copy is named in its own row. The other sections name the graph they edit and lead back to the list. Every change saves into the active graph, and ⌘Z undoes rename, duplicate, reorder and delete. The Default graph always exists, stays first and can only be opened and duplicated.
-- **Filters.** The main row is always on top and says what the graph starts from: the whole realm, or fewer files once a query is typed. *Add filter* adds rows below it whose sign switches with a click: `+` adds its matches, `−` takes them away. When rows collide the higher one wins; drag a row by its grip to move it. The numbers show how many files the main row holds and each row changes. Filters saved before 2.3 keep their picture: their first inclusion becomes the main row. Queries use `tag:#name`, `path:folder`, free text, `-` to negate a term, and double quotes for spaces: `path:"Projects/Copper Finch/"`.
-- **Sources.** Tags, attachments and orphans have their own switches and colors. A link names a file by its path or the end of it, with or without the extension (`pdf/sample.pdf`, `sample.pdf`, `sample`), so a link to `sample.pdf` never lands on `sample.md`. A file of a plugin type that links to other files (a drawing that links notes) is a document, not an attachment: it is drawn, counted and colored like a note even while attachments are hidden; files without links stay attachments. Registered Markdown sources appear separately under Plugins, including empty sources. Settings → Graph View lists registered plugins in the shared Search-style cards, with version, author, graph contribution details and a settings shortcut; its switches control the active graph. Plugin colors follow the palette from bottom to top, cycling when exhausted, with explicit color choices preserved.
-- **Graph tab.** The workspace header shows the selected graph’s name and updates when it is switched or renamed. Properties has Info and Search tabs; Find in graph occupies a standard search row with matching nodes listed below. Click a result to focus it and color its dot with the accent color; Enter and ⇧Enter step through matches. Nodes and Links appear in the footer; Graph name and Groups are optional Footer details. Info shows plain values and a Filter breakdown counting visible nodes in their first matching color group. The legend explains the colors, and the ⋯ menu replays the realm's growth with *Animate history*.
+<p align="center">
+  <a href="https://github.com/valley-app"><img src="https://img.shields.io/badge/Valley-core%20plugin-4163e4" alt="Valley core plugin"></a>
+  <a href="manifest.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvalley-app%2Fvalley-plugin-graphview%2Fmain%2Fmanifest.json&query=%24.version&label=version&color=4163e4" alt="Version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/valley-app/valley-plugin-graphview?color=4163e4" alt="License"></a>
+</p>
 
-- **Local graph.** The right sidebar follows the current file, highlighted in the accent color; a centre picked on one file (or kept from an earlier session) gives way as soon as another file is active. Its first row selects from the Graphs list, in the same order, and opens Filters, Color groups or Display. The second row contains depth (1–10 connections) and an arrows toggle; Display repeats Arrows and adds Legend, which the local graph draws too. There is no new-graph button. Selecting a saved global graph copies its settings once; subsequent local changes save separately for each graph.
+<p align="center">
+  <a href="https://github.com/valley-app"><img src="https://github.com/valley-app.png?size=56" width="28" height="28" alt="" align="center"></a>&nbsp;
+  A plugin for <a href="https://github.com/valley-app">Valley</a> by <a href="https://github.com/valley-app">valley</a>
+</p>
 
-This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 6.
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/graph.png">
+  <img src="gallery/light/graph.png" alt="The graph of a studio's notes: people, clients, topics, meetings, tasks, portfolio and journal in their own colors">
+</picture>
+
+## Your realm as a network
+
+Every note is a dot and every link between two notes a line. Click a dot to open its note, or hold ⌘ (Ctrl elsewhere) to open it in a new tab; zoom in and the names appear. Right-click a dot to **Pin in place** or **Center on this node**, and the empty canvas for **Zoom to fit** and **Unpin all**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/groups.png">
+  <img src="gallery/light/groups.png" alt="Color groups that color notes by query, with the legend on the graph">
+</picture>
+
+**Color groups** paint every note that matches a query, such as `path:People/` or `tag:#topic`. When a note matches several groups the higher one wins, and **Legend** in **Display** puts the key on the graph.
+
+## A graph for each question
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/filters.png">
+  <img src="gallery/light/filters.png" alt="Filters of a saved graph: a main row, rows that add or take away files, and switches for orphans, attachments and tags">
+</picture>
+
+Keep one graph per question in **Graphs** and switch between them by name; **New graph** starts from the whole realm, and **Open**, **Rename**, **Duplicate** and **Delete** sit in each row's menu. The main row of **Filters** says what a graph starts from. **Add filter** adds rows whose sign switches with a click: `+` adds their matches, `−` takes them away, and the higher row wins when two collide.
+
+Queries take `tag:#name`, `path:folder`, free text, `-` to negate a term and double quotes for spaces. **Orphans**, **Attachments** and **Tags** have their own switches and colors, and the numbers on each row show how many files it adds or removes.
+
+## Around the current note
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/local.png">
+  <img src="gallery/light/local.png" alt="A note with its local graph in the right sidebar: the clients, topics, tasks, posts and meetings it links to">
+</picture>
+
+The right sidebar draws the note you are reading in the middle and the notes it links to around it, with the current note in the accent color. **Depth** reaches from one to ten connections, and the first row picks the same saved graphs as the main graph.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/search.png">
+  <img src="gallery/light/search.png" alt="Find in graph: matching notes listed in the sidebar and highlighted in the graph">
+</picture>
+
+**Find in graph** in the **Properties** search tab lists the matching notes and fades the rest of the graph. Enter and Shift+Enter step through the matches, and a click on a result focuses its dot in the accent color.
+
+## Your graph
+
+- **Your links, as written.** Every Markdown note in the realm is part of the graph. A link names a file by its path or the end of it, with or without the extension, so `sample.pdf` never lands on `sample.md`.
+- **Notes from plugins.** Plugins that keep their entries as Markdown, such as Calendar, SideNotes and To-Do, appear under **Plugins** in **Filters** with their own switch and color.
+- **Saved with the realm.** Graphs, colors and pinned dots are saved in `.valley/plugins/data/graphView/` in your realm. ⌘Z undoes renaming, duplicating, reordering and deleting a graph.
+- **Local by design.** The graph is built on your device from the realm's own index; Graph View makes no network requests.
+
+## Settings
+
+Each graph keeps its own look in the **Display** section of the sidebar; a new graph starts with these values.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Arrows** | Shows which way each link points. | Off |
+| **Legend** | Shows the color groups on the graph. | Off |
+| **Text fade** | Sets how far you zoom in before the names appear; lower values show them sooner. | 0.2 |
+| **Node size** | Scales the dots. | 1.2 |
+| **Link thickness** | Scales the lines. | 0.7 |
+| **Center** | Pulls the graph towards the middle. | 0.4 |
+| **Repel** | Pushes dots apart. | 1.3 |
+| **Link** | Pulls linked dots together. | 0.5 |
+| **Link distance** | Sets the resting length of a link. | 135 |
+
+Settings → Graph View lists the plugins that add notes to the graph, with a switch for each.
+
+## Commands
+
+| Command | Shortcut | What it does |
+| --- | --- | --- |
+| **Graph: open** | — | Opens the graph in the workspace. |
+| **Open local graph view** | — | Shows the local graph of the current file in the right sidebar; also in the file menu and as **Open Local Graph** in the View menu. |
+
+## Graph block
+
+````markdown
+```graph
+of: [[Harbor Works]]
+depth: 2
+height: 360
+```
+````
+
+A `graph` block draws the local graph of the note it names, or of its own note without `of`; `global: true` draws the whole realm, `query` filters it like the main row, and `depth` goes up to 6.
+
+---
+
+## About this repository
+
+This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 8.1.
 
 Valley ships this core plugin as a verified release artifact in its application resources and copies that exact package into the realm's `.valley/plugins/packages/core/graphView/` when the realm opens, replacing the copy whenever the bundled release differs; never edit that copy by hand. Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/graphView/`) keep their existing locations.
 
@@ -52,3 +153,11 @@ New global, local and embedded graphs default to arrows and legend off, text fad
 The backend explicitly registers its supported blocks through `registerWorkflowContribution`. Workflow calls the owning operations with their original authentication, cancellation, grants, revisions, and receipts. The catalogue publishes Draft-07 parameter and port contracts; credential administration and approval bypasses are excluded. Workflow availability is configured separately in Workflow → Plugins. Existing account, connection, and profile settings remain owned by this plugin.
 
 Workflow output collections are explicit: `sources` → `$.value`. Selectors are relative to each execution item’s `json`. The selected value is the explicit registered source list, with no graph-node or link collection inferred.
+
+## Installation
+
+Graph View is a core plugin: it ships with Valley and is on in every realm.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
