@@ -165,7 +165,7 @@ div.graphview-graph-name { flex-wrap:wrap; }
 .graphview-group-handle svg { width:14px; height:14px; }
 
 .graphview-btn-accent { padding:7px 11px; border:1px solid var(--accent-color); border-radius:7px;
-  background:var(--accent-color); color:#fff; font-size:0.75rem; font-weight:600; cursor:pointer; }
+  background:var(--accent-color); color:var(--accent-button-text, #fff); font-size:0.75rem; font-weight:600; cursor:pointer; }
 .graphview-btn-accent:hover { filter:brightness(1.06); }
 .graphview-hint { font-size:0.65625rem; line-height:1.4; color:var(--text-tertiary); }
 .graphview-alert { flex:0 0 auto; margin:0; padding:var(--space-2) var(--space-3); overflow-wrap:anywhere; }
