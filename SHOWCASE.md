@@ -1,5 +1,7 @@
 # Graph View
 
+## See how your ideas connect
+
 See how your notes connect: a graph of the whole realm with saved graphs, filters and color groups, and a local graph that follows the note you are reading.
 
 ![The graph of a studio's notes: people, clients, topics, meetings, tasks, portfolio and journal in their own colors](gallery/dark/graph.png)
