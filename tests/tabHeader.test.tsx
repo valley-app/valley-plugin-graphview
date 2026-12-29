@@ -1,16 +1,17 @@
-import Ajv2020 from 'ajv/dist/2020'
 import * as React from 'react'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMockValleyApi, type MockValleyApi } from '@valley/plugin-testkit'
-import type { NoteDocument, UiMenuItem } from '@valley/plugin-sdk'
+import { createMockValleyApi, GRAPH_ID, run, type MockValleyApi } from './harness'
+import { pluginHeaderBar } from '@valley/plugin-testkit'
+import type { NoteDocument, PluginProperty, UiMenuItem } from '@valley/plugin-sdk'
+import { graphInfo, infoFacts } from '../src/graphInfo'
 import { initRuntime } from '../src/runtime'
-import { GlobalGraph, GlobalGraphTab, GraphTabHeader } from '../src/GlobalGraph'
+import { GlobalGraph, GlobalGraphTab } from '../src/GlobalGraph'
 import { LocalGraph } from '../src/LocalGraph'
 import { GraphControls } from '../src/GraphControls'
 import { GraphSourceSettings } from '../src/GraphSourceSettings'
-import { register as registerGraph } from '../src/index'
-import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_DETAILS_V1 } from '@valley/plugin-sdk'
+import { InfoView, register as registerGraph } from '../src/index'
+import { PLUGIN_SURFACE_V1 } from '@valley/plugin-sdk'
 import { GraphSearch } from '../src/GraphSearch'
 import { graphSurfaceActions, registerGraphSurfaces } from '../src/surfaces'
 import { localCenter, patchGraphSurface, readGraphSurface, useGraphSurface } from '../src/surfaceState'
@@ -18,22 +19,6 @@ import { DEFAULT_CONFIG, GLOBAL_KEYS, LOCAL_KEYS, readActiveGraph, readConfig, r
 import { PresetStore, storeFor, useGraphPresets } from '../src/presets'
 import { useNoteDocuments } from '../src/useGraph'
 import { paletteRef } from '@valley/plugin-sdk/palette'
-
-function validatePublishedResults(mock: { api: import('@valley/plugin-sdk').ValleyPluginApi }): void {
-  const original = mock.api.commands.register
-  vi.spyOn(mock.api.commands, 'register').mockImplementation(definition => {
-    const schema = (definition as typeof definition & { outputSchema?: Record<string, unknown> }).outputSchema
-    expect(schema, definition.id).toBeDefined()
-    const validate = new Ajv2020({ strict: false, strictSchema: true, allowUnionTypes: true, ownProperties: true, validateFormats: false }).compile(schema!)
-    expect(validate({ unexpected: true }), definition.id).toBe(false)
-    return original({ ...definition, run: async (input, context) => {
-      const result = await definition.run(input, context)
-      const value = definition.sideEffect === 'write' ? (result as { value: unknown }).value : result
-      expect(validate(value), `${definition.id}: ${JSON.stringify(validate.errors)}`).toBe(true)
-      return result
-    } } as typeof definition)
-  })
-}
 
 const FOCUS_PATH = 'Fern Canopy.md'
 
@@ -43,7 +28,7 @@ it('releases mounted and provider subscriptions without accessing a revoked sess
   const mounted = renderHook(() => useGraphSurface('main_workspace'))
   const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
   const unsubscribe = surface.subscribe(vi.fn())
-  const state = mock.api.runtime.getOrCreate('graphView.surfaces', () => ({ listeners: new Set() }))
+  const state = mock.api.runtime.getOrCreate('surfaces', () => ({ listeners: new Set() }))
   expect(state.listeners.size).toBe(2)
   dispose()
   const runtime = vi.spyOn(mock.api.runtime, 'getOrCreate').mockImplementation(() => { throw new Error('Plugin session is no longer active') })
@@ -57,23 +42,14 @@ it('releases mounted and provider subscriptions without accessing a revoked sess
 
 function setup(): MockValleyApi {
   const mock = createMockValleyApi({
-    manifest: { id: 'graphView' },
     realm: { path: '/mock/realm', name: 'mock', displayName: 'mock' },
     indexEntries: [
       { relPath: FOCUS_PATH, title: 'Fern Canopy', kind: 'note', mtimeMs: 0, frontmatter: {} },
       { relPath: 'Shelf Fungus.md', title: 'Shelf Fungus', kind: 'note', mtimeMs: 0, frontmatter: {} }
     ]
   })
-  validatePublishedResults(mock)
   initRuntime(mock.api)
   return mock
-}
-
-/** Mount the header alone; the ⋯ items it pairs with come from the surface. */
-function renderHeader(): void {
-  render(
-    React.createElement(GraphTabHeader)
-  )
 }
 
 /** Return the ⋯ menu item carrying `id`. */
@@ -107,25 +83,28 @@ describe('graph tab header', () => {
     expect(screen.queryByRole('searchbox')).toBeNull()
   })
 
-  it('keeps the selected graph name in the workspace header as it changes', async () => {
+  it('reports the shown graph, and the centred node beside it, for the header Valley draws', async () => {
     const mock = setup()
     await mock.api.settings.set('savedGraphs', [{ name: 'Habitats' }])
     await mock.api.settings.set('activeGraph', 'Habitats')
+    const dispose = registerGraphSurfaces(mock.api)
+    const page = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).find(({ extension }) => extension.surface === 'main_workspace')!.extension
+    const header = () => page.getSnapshot().header
     const { container } = render(React.createElement(GlobalGraphTab))
     await act(async () => {})
 
-    const title = container.querySelector('.graphview-topbar-title')
-    expect(title?.textContent).toBe('Habitats')
+    expect(header()).toEqual({ title: 'Habitats' })
     await act(async () => { storeFor(GLOBAL_KEYS).renameGraph('Habitats', 'Wetlands') })
-    expect(title?.textContent).toBe('Wetlands')
-    await act(async () => { storeFor(GLOBAL_KEYS).select('') })
-    expect(title?.textContent).toBe('Default graph')
-    await act(async () => { storeFor(GLOBAL_KEYS).select('Wetlands') })
-    expect(title?.textContent).toBe('Wetlands')
-    expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(container.querySelector('.graphview-searchbar')).toBeNull()
-    expect(title?.querySelector('button')).toBeNull()
-    expect(container.querySelector('.graphview-topbar-actions button')).toBeNull()
+    expect(header()).toEqual({ title: 'Wetlands' })
+    await act(async () => { patchGraphSurface('main_workspace', { centerId: FOCUS_PATH }) })
+    expect(header()).toEqual({ title: 'Wetlands', note: 'Fern Canopy' })
+    await act(async () => { storeFor(GLOBAL_KEYS).select(''); patchGraphSurface('main_workspace', { centerId: null }) })
+    expect(header()).toEqual({ title: 'Default graph' })
+    expect(() => pluginHeaderBar(page)).not.toThrow()
+    // The page itself draws no second bar.
+    expect(container.querySelector('.graphview-panel-tab')!.firstElementChild).toHaveClass('graphview-stage')
+    for (const surface of ['left_sidebar', 'right_sidebar']) expect(mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).find(({ extension }) => extension.surface === surface)!.extension.getSnapshot()).not.toHaveProperty('header')
+    dispose()
   })
 
   it('highlights matches, steps through them and clears on Escape', async () => {
@@ -166,63 +145,61 @@ describe('graph tab header', () => {
     expect(container.querySelector('.graphview-legend')).toBeNull()
   })
 
-  it('publishes live footer counts and a plain Info breakdown with first-match group priority', async () => {
+  it('publishes the footer counts and the Info facts of the open page, first matching group first', async () => {
     const mock = setup()
     const dispose = registerGraphSurfaces(mock.api)
-    const details = mock.api.interop.extensions.providers(WORKSPACE_DETAILS_V1)[0].extension
-    const info = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1).find(({ extension }) => extension.id === 'graphView.info')!.extension
-    const context = { relPath: '', kind: 'unsupported' as const }
-    const footerContext = { selectedItemIds: ['nodes', 'links'] }
-    const changed = vi.fn()
-    const unsubscribe = details.subscribe(changed)
-    try {
-      expect(info.icon).toBe('info')
-      const search = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1).find(({ extension }) => extension.id === 'graphView.properties')!.extension
-      expect(search).toMatchObject({ label: 'Search', icon: 'search' })
-      expect(details.defaultItems).toEqual(['nodes', 'links'])
-      expect(details.items.map((item) => item.id)).toEqual(['nodes', 'links', 'name', 'groups'])
-      await waitFor(() => expect(details.getSnapshot(footerContext).items.nodes.text).toBe('Nodes: 2'))
-      const store = storeFor(GLOBAL_KEYS)
-      act(() => {
-        store.apply({ ...store.get().config, colorGroups: [
-          { id: 'first', query: 'Fern', color: paletteRef('teal') },
-          { id: 'second', query: 'path:.md', color: paletteRef('blue') },
-          { id: 'empty', query: '  ', color: paletteRef('blue') }
-        ] })
-        store.saveAs('Habitats')
-      })
-      expect(changed).toHaveBeenCalled()
-      expect(details.getSnapshot(footerContext).items).toMatchObject({ nodes: { text: 'Nodes: 2' }, links: { text: 'Links: 0' }, name: { text: 'Habitats' }, groups: { text: 'Groups: 2' } })
-      const fields = await info.inspect!(context)
-      expect(fields.every((field) => field.readOnly && typeof field.value !== 'object')).toBe(true)
-      expect(fields.filter((field) => field.id.startsWith('group:')).map((field) => [field.label, field.value])).toEqual([['Fern', 1], ['path:.md', 1]])
-      const { container, unmount } = render(React.createElement(React.Fragment, null, info.render(context)))
-      expect(screen.getByText('Filter breakdown')).toBeInTheDocument()
-      expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0)
-      act(() => store.apply({ ...store.get().config, filters: { ...store.get().config.filters, base: 'missing' } }))
-      expect(details.getSnapshot(footerContext).items.nodes.text).toBe('Nodes: 0')
-      expect(details.getSnapshot(footerContext).items.links.text).toBe('Links: 0')
-      expect(container.querySelector('.props-info-row:nth-child(2) dd')?.textContent).toBe('0')
-      unmount()
-    } finally { unsubscribe(); dispose() }
+    const footer = () => (mock.readPublished('details') as { items: Record<string, { text: string }> } | undefined)?.items
+    const facts = () => mock.readPublished('info') as PluginProperty[]
+    const { container, unmount } = render(React.createElement(React.Fragment, null, React.createElement(GlobalGraphTab), React.createElement(InfoView)))
+    // Nothing is said of a realm that was not read yet.
+    expect(footer()).toBeUndefined()
+    await waitFor(() => expect(footer()?.nodes.text).toBe('Nodes: 2'))
+    const store = storeFor(GLOBAL_KEYS)
+    act(() => {
+      store.apply({ ...store.get().config, colorGroups: [
+        { id: 'first', query: 'Fern', color: paletteRef('teal') },
+        { id: 'second', query: 'path:.md', color: paletteRef('blue') },
+        { id: 'empty', query: '  ', color: paletteRef('blue') }
+      ] })
+      store.saveAs('Habitats')
+    })
+    expect(footer()).toEqual({ nodes: { text: 'Nodes: 2' }, links: { text: 'Links: 0' }, name: { text: 'Habitats' }, groups: { text: 'Groups: 2' } })
+    expect(facts().every((fact) => fact.readOnly && typeof fact.value !== 'object')).toBe(true)
+    expect(facts().filter((fact) => fact.id.startsWith('group:')).map((fact) => [fact.label, fact.value])).toEqual([['Fern', 1], ['path:.md', 1]])
+    expect(mock.readPublished('properties')).toMatchObject([{ id: 'config', type: 'json', value: { colorGroups: [{ id: 'first' }, { id: 'second' }, { id: 'empty' }] } }, { id: 'preset', value: 'Habitats' }, { id: 'centerId', value: null }])
+    expect(screen.getByText('Filter breakdown')).toBeInTheDocument()
+    expect(container.querySelectorAll('.graphview-info :is(input, textarea, select)')).toHaveLength(0)
+    act(() => store.apply({ ...store.get().config, filters: { ...store.get().config.filters, base: 'missing' } }))
+    expect(footer()).toMatchObject({ nodes: { text: 'Nodes: 0' }, links: { text: 'Links: 0' } })
+    expect(container.querySelector('.graphview-info .props-info-row:nth-child(2) dd')?.textContent).toBe('0')
+    // A page that closes publishes no zero of its own.
+    unmount()
+    expect(footer()).toMatchObject({ nodes: { text: 'Nodes: 0' } })
+    dispose()
+  })
+
+  it('keeps an Info fact inside what Valley takes, however long a query is', () => {
+    const query = 'path:' + 'x'.repeat(400)
+    const facts = infoFacts(graphInfo({ nodes: [], edges: [] }, { ...DEFAULT_CONFIG, colorGroups: Array.from({ length: 300 }, (_, i) => ({ id: String(i), query, color: paletteRef('teal') })) }, ''))
+    expect(facts).toHaveLength(256)
+    expect(facts.every((fact) => fact.label.length <= 256)).toBe(true)
   })
 
   it('routes reveal, open and the three copies through the host', async () => {
     const clipboard = vi.fn(() => Promise.resolve())
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } })
     const mock = setup()
-    renderHeader()
 
-    await menuItem(mock, 'reveal').onSelect?.()
-    await menuItem(mock, 'open-external').onSelect?.()
+    await menuItem(mock, 'reveal').onSelect?.({ newTab: false })
+    await menuItem(mock, 'open-external').onSelect?.({ newTab: false })
     expect(mock.osFileActions).toEqual([
       { action: 'reveal', relPath: FOCUS_PATH },
       { action: 'openWithDefaultApp', relPath: FOCUS_PATH }
     ])
 
-    await menuItem(mock, 'copy-relative').onSelect?.()
-    await menuItem(mock, 'copy-absolute').onSelect?.()
-    await menuItem(mock, 'copy-link').onSelect?.()
+    await menuItem(mock, 'copy-relative').onSelect?.({ newTab: false })
+    await menuItem(mock, 'copy-absolute').onSelect?.({ newTab: false })
+    await menuItem(mock, 'copy-link').onSelect?.({ newTab: false })
     expect(clipboard.mock.calls.flat()).toEqual([
       FOCUS_PATH,
       `/mock/realm/${FOCUS_PATH}`,
@@ -234,7 +211,6 @@ describe('graph tab header', () => {
   // built unconditionally here would be permanently inert.
   it('keeps unfocused graph menus limited to graph actions', () => {
     setup()
-    renderHeader()
 
     const items = graphSurfaceActions(null)
     for (const id of ['reveal', 'open-external', 'copy-relative', 'copy-absolute', 'copy-link']) {
@@ -254,7 +230,7 @@ describe('graph tab header', () => {
     expect(animate.icon).toBeTruthy()
     expect(graphSurfaceActions(null, true).some((item) => item.id === 'animate')).toBe(false)
     const before = surface.result.current.animationRun
-    act(() => { void animate.onSelect?.() })
+    act(() => { void animate.onSelect?.({ newTab: false }) })
     expect(surface.result.current.animationRun).toBe(before + 1)
 
     await act(async () => { render(React.createElement(GraphControls, { config: DEFAULT_CONFIG, onChange: () => {}, section: 'display', onSection: () => {}, legend: true })) })
@@ -341,7 +317,7 @@ describe('graph sidebar panel', () => {
       else fireEvent.click(screen.getByRole('button', { name: `Actions for ${graph}` }))
       expect(opened).toHaveBeenCalled()
       expect(items.every((entry) => entry.type === 'separator' || entry.icon)).toBe(true)
-      await act(async () => { await items.find((entry) => entry.id === item)?.onSelect?.() })
+      await act(async () => { await items.find((entry) => entry.id === item)?.onSelect?.({ newTab: false }) })
       return items.flatMap((entry) => entry.type === 'separator' ? [] : [String(entry.id)])
     }
     render(React.createElement(GlobalGraph))
@@ -422,7 +398,7 @@ describe('graph order', () => {
     expect(local.get()).toMatchObject({ active: 'Moss beds', saved: [{ name: 'Moss beds', localDepth: 4 }] })
 
     const off = registerGraph(mock.api)
-    await act(async () => { expect((await mock.api.commands.execute('graphView:preset-rename', { name: 'Moss beds', to: 'Bogs' })).ok).toBe(true) })
+    await act(async () => { expect((await mock.api.commands.execute(`${GRAPH_ID}:preset-rename`, { name: 'Moss beds', to: 'Bogs' })).ok).toBe(true) })
     expect(local.get()).toMatchObject({ active: 'Bogs' })
     await act(async () => { await mock.busUndo.at(-1)!.undo() })
     expect(local.get()).toMatchObject({ active: 'Moss beds', saved: [{ name: 'Moss beds', localDepth: 4 }] })
@@ -604,9 +580,8 @@ describe('graph documents and surface state', () => {
   it('refreshes only committed document identities after the initial metadata query', async () => {
     const ref = { pluginId: 'fieldwork', sourceId: 'notes', itemId: 'fern' }
     const document: NoteDocument = { id: 'plugin:fieldwork/notes/fern', ref, title: 'Fern', body: '', explicitTags: [], tags: [], links: [], readOnly: false, revision: 1, realmGeneration: 1, navigation: { command: 'fieldwork:open', args: { id: 'fern' } } }
-    const mock = createMockValleyApi({ manifest: { id: 'graphView' }, documents: [document] })
-    validatePublishedResults(mock)
-  initRuntime(mock.api)
+    const mock = createMockValleyApi({ documents: [document] })
+    initRuntime(mock.api)
     const query = vi.spyOn(mock.api.documents, 'query')
     const read = vi.spyOn(mock.api.documents, 'read')
     const hook = renderHook(useNoteDocuments)
@@ -631,8 +606,8 @@ describe('graph documents and surface state', () => {
   })
 
   it('does not continue a retired document load against a replacement plugin API', async () => {
-    const owner = createMockValleyApi({ manifest: { id: 'graphView' } })
-    const replacement = createMockValleyApi({ manifest: { id: 'graphView' } })
+    const owner = createMockValleyApi()
+    const replacement = createMockValleyApi()
     let release!: () => void
     const held = new Promise<void>(resolve => { release = resolve })
     const sources = vi.spyOn(owner.api.documents, 'sources').mockImplementation(async () => { await held; return [] })
@@ -675,14 +650,14 @@ describe('graph documents and surface state', () => {
     expect(storeFor(GLOBAL_KEYS).get().config.display.nodeSize).toBe(DEFAULT_CONFIG.display.nodeSize)
     expect(mock.api.workspace.openMainTab).not.toHaveBeenCalled()
     storeFor(GLOBAL_KEYS).apply({ ...DEFAULT_CONFIG, display: { ...DEFAULT_CONFIG.display, nodeSize: 2 } })
-    expect((await mock.api.commands.execute('graphView:preset-save', { name: 'Canopy' })).ok).toBe(true)
+    expect((await mock.api.commands.execute(`${GRAPH_ID}:preset-save`, { name: 'Canopy' })).ok).toBe(true)
     const savedUndo = mock.busUndo.at(-1)!
-    const inspected = await mock.api.commands.execute('graphView:inspect', { local: false })
+    const inspected = await mock.api.commands.execute(`${GRAPH_ID}:inspect`, { local: false })
     expect(inspected.ok).toBe(true)
     if (inspected.ok) expect(inspected.value).toMatchObject({ active: 'Canopy', config: { display: { nodeSize: 2 } } })
-    expect(await mock.api.commands.execute('graphView:properties-edit', { subject: { pluginId: 'graphView', surface: 'main_workspace', view: {} }, values: { centerId: null } })).toMatchObject({ ok: true, value: { updated: ['centerId'] } })
+    expect(await mock.api.commands.execute(`${GRAPH_ID}:properties-edit`, { subject: { pluginId: GRAPH_ID, surface: 'main_workspace', view: {} }, values: { centerId: null } })).toMatchObject({ ok: true, value: { updated: ['centerId'] } })
     await mock.busUndo.at(-1)!.undo()
-    expect((await mock.api.commands.execute('graphView:preset-rename', { name: 'Canopy', to: 'Understory' })).ok).toBe(true)
+    expect((await mock.api.commands.execute(`${GRAPH_ID}:preset-rename`, { name: 'Canopy', to: 'Understory' })).ok).toBe(true)
     expect(storeFor(GLOBAL_KEYS).get().active).toBe('Understory')
     await mock.busUndo.at(-1)!.undo()
     expect(storeFor(GLOBAL_KEYS).get().active).toBe('Canopy')
@@ -703,7 +678,7 @@ describe('graph documents and surface state', () => {
     const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).find((provider) => provider.extension.surface === 'main_workspace')!.extension
     await surface.restore({ centerId: 'Shelf Fungus.md' }, undefined, { background: true })
     const before = structuredClone(storeFor(GLOBAL_KEYS).get())
-    expect(await mock.api.commands.execute('graphView:focus', { path: FOCUS_PATH })).toMatchObject({ ok: true, value: { path: FOCUS_PATH } })
+    expect(await mock.api.commands.execute(`${GRAPH_ID}:focus`, { path: FOCUS_PATH })).toMatchObject({ ok: true, value: { path: FOCUS_PATH } })
     expect(surface.getSnapshot().item?.id).toBe(FOCUS_PATH)
     expect(storeFor(GLOBAL_KEYS).get().config.filters).toMatchObject({ base: `path:"${FOCUS_PATH}"`, rules: [] })
     await mock.busUndo.at(-1)!.undo()
@@ -715,13 +690,11 @@ describe('graph documents and surface state', () => {
   it('refuses graph writes before any effect as not-applied with a code', async () => {
     const mock = setup()
     const off = registerGraph(mock.api)
-    const command = (id: string) => mock.commands.find((entry) => entry.id === id)!
-    const run = (id: string, input: unknown) => Promise.resolve().then(() => command(id).run(command(id).input!.parse(input), { caller: 'agent', dryRun: false } as never))
-    await mock.api.commands.execute('graphView:preset-save', { name: 'Canopy' })
-    await mock.api.commands.execute('graphView:preset-save', { name: 'Moss' })
+    await mock.api.commands.execute(`${GRAPH_ID}:preset-save`, { name: 'Canopy' })
+    await mock.api.commands.execute(`${GRAPH_ID}:preset-save`, { name: 'Moss' })
     const before = structuredClone(storeFor(GLOBAL_KEYS).get())
     const settingsWrites = vi.spyOn(mock.api.settings, 'set')
-    const subject = { pluginId: 'graphView', surface: 'main_workspace', view: {} }
+    const subject = { pluginId: GRAPH_ID, surface: 'main_workspace', view: {} }
     await expect(run('focus', { path: 'Missing.md' })).rejects.toMatchObject({ code: 'GRAPH_NODE_UNAVAILABLE', outcome: 'not-applied' })
     await expect(run('properties-edit', { subject, values: { preset: 'Missing' } })).rejects.toMatchObject({ code: 'GRAPH_PRESET_UNAVAILABLE', outcome: 'not-applied' })
     await expect(run('properties-edit', { subject, values: { centerId: 'Missing.md', config: DEFAULT_CONFIG } })).rejects.toMatchObject({ code: 'GRAPH_NODE_UNAVAILABLE', outcome: 'not-applied' })
@@ -732,24 +705,21 @@ describe('graph documents and surface state', () => {
     expect(settingsWrites).not.toHaveBeenCalled()
     expect(storeFor(GLOBAL_KEYS).get()).toEqual(before)
     expect(mock.api.workspace.openMainTab).not.toHaveBeenCalled()
-    const focus = command('focus')
     off()
-    await expect(Promise.resolve().then(() => focus.run(focus.input!.parse({ path: FOCUS_PATH }), { caller: 'agent', dryRun: false } as never))).rejects.toMatchObject({ code: 'GRAPH_UNAVAILABLE', outcome: 'not-applied' })
+    await expect(run('focus', { path: FOCUS_PATH })).rejects.toMatchObject({ code: 'GRAPH_UNAVAILABLE', outcome: 'not-applied' })
     expect(settingsWrites).not.toHaveBeenCalled()
   })
 
   it('rolls a graph edit back and reports an unknown outcome when its settings commit fails', async () => {
     const mock = setup()
     const off = registerGraph(mock.api)
-    const command = (id: string) => mock.commands.find((entry) => entry.id === id)!
-    const run = (id: string, input: unknown) => Promise.resolve().then(() => command(id).run(command(id).input!.parse(input), { caller: 'agent', dryRun: false } as never))
     const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).find((provider) => provider.extension.surface === 'main_workspace')!.extension
     await surface.restore({ centerId: 'Shelf Fungus.md' }, undefined, { background: true })
     const before = structuredClone(storeFor(GLOBAL_KEYS).get())
     const persisted = () => ({ config: readConfig(GLOBAL_KEYS), saved: readSavedGraphs(GLOBAL_KEYS), active: readActiveGraph(GLOBAL_KEYS) })
     const persistedBefore = structuredClone(persisted())
     const write = vi.spyOn(mock.api.settings, 'set').mockRejectedValueOnce(new Error('Synthetic save failure'))
-    const subject = { pluginId: 'graphView', surface: 'main_workspace', view: {} }
+    const subject = { pluginId: GRAPH_ID, surface: 'main_workspace', view: {} }
     const edited = { ...DEFAULT_CONFIG, display: { ...DEFAULT_CONFIG.display, nodeSize: 2.4 } }
     await expect(run('properties-edit', { subject, values: { centerId: FOCUS_PATH, config: edited } })).rejects.toMatchObject({ outcome: 'unknown', message: 'Synthetic save failure' })
     expect(surface.getSnapshot().item?.id).toBe('Shelf Fungus.md')
@@ -766,10 +736,8 @@ describe('graph documents and surface state', () => {
   it('rolls saved-graph commands back with an unknown outcome when their commit fails, and says when the rollback failed too', async () => {
     const mock = setup()
     const off = registerGraph(mock.api)
-    const command = (id: string) => mock.commands.find((entry) => entry.id === id)!
-    const run = (id: string, input: unknown) => Promise.resolve().then(() => command(id).run(command(id).input!.parse(input), { caller: 'agent', dryRun: false } as never))
-    await mock.api.commands.execute('graphView:preset-save', { name: 'Canopy' })
-    await mock.api.commands.execute('graphView:preset-save', { name: 'Moss' })
+    await mock.api.commands.execute(`${GRAPH_ID}:preset-save`, { name: 'Canopy' })
+    await mock.api.commands.execute(`${GRAPH_ID}:preset-save`, { name: 'Moss' })
     const before = structuredClone(storeFor(GLOBAL_KEYS).get())
     const persisted = () => ({ config: readConfig(GLOBAL_KEYS), saved: readSavedGraphs(GLOBAL_KEYS), active: readActiveGraph(GLOBAL_KEYS) })
     const persistedBefore = structuredClone(persisted())
@@ -794,7 +762,6 @@ describe('graph documents and surface state', () => {
   it('rolls the focus filter back with an unknown outcome when the index goes stale during its commit', async () => {
     const mock = setup()
     const off = registerGraph(mock.api)
-    const command = (id: string) => mock.commands.find((entry) => entry.id === id)!
     const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).find((provider) => provider.extension.surface === 'main_workspace')!.extension
     await surface.restore({ centerId: 'Shelf Fungus.md' }, undefined, { background: true })
     const before = structuredClone(storeFor(GLOBAL_KEYS).get())
@@ -807,8 +774,7 @@ describe('graph documents and surface state', () => {
       getState.mockReturnValue({ ...state, realm: { path: '/mock/other', name: 'other', displayName: 'other' } } as never)
       return set(...args)
     })
-    const focus = command('focus')
-    await expect(Promise.resolve().then(() => focus.run(focus.input!.parse({ path: FOCUS_PATH }), { caller: 'agent', dryRun: false } as never))).rejects.toMatchObject({ outcome: 'unknown', rollback: 'restored' })
+    await expect(run('focus', { path: FOCUS_PATH })).rejects.toMatchObject({ outcome: 'unknown', rollback: 'restored' })
     expect(write.mock.calls.length).toBeGreaterThan(1)
     expect(storeFor(GLOBAL_KEYS).get()).toEqual(before)
     expect(persisted()).toEqual(persistedBefore)
@@ -819,13 +785,6 @@ describe('graph documents and surface state', () => {
     off()
   })
 
-  it('declares the window-changing open commands as execute, not read', () => {
-    const mock = setup()
-    const off = registerGraph(mock.api)
-    const effects = Object.fromEntries(mock.api.commands.list().map((command) => [command.id, command.sideEffect]))
-    expect(effects).toMatchObject({ 'graphView:open': 'execute', 'graphView:open-local': 'execute', 'graphView:inspect': 'read' })
-    off()
-  })
 })
 
 
@@ -920,7 +879,7 @@ describe('saved graph deletion confirmation', () => {
     const confirm = vi.spyOn(mock.api.ui, 'confirm').mockResolvedValueOnce(choice)
     const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValueOnce(null)
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Wetlands' }))
-    await act(async () => { await (menu.mock.lastCall![0] as UiMenuItem[]).find((item) => item.id === 'delete')!.onSelect!() })
+    await act(async () => { await (menu.mock.lastCall![0] as UiMenuItem[]).find((item) => item.id === 'delete')!.onSelect!({ newTab: false }) })
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Delete graph?', message: expect.stringContaining('Wetlands'),
       actions: [{ label: 'Cancel', value: 'cancel', variant: 'ghost' }, { label: 'Delete', value: 'delete', variant: 'danger' }]
@@ -940,7 +899,7 @@ describe('saved graph deletion confirmation', () => {
     vi.spyOn(mock.api.ui, 'confirm').mockImplementationOnce(() => new Promise(done => { resolve = done }))
     const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValueOnce(null)
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Wetlands' }))
-    await act(async () => { await (menu.mock.lastCall![0] as UiMenuItem[]).find((item) => item.id === 'delete')!.onSelect!() })
+    await act(async () => { await (menu.mock.lastCall![0] as UiMenuItem[]).find((item) => item.id === 'delete')!.onSelect!({ newTab: false }) })
     expect(store.get().saved).toHaveLength(2)
     act(() => store.select('Canopy'))
     await act(async () => resolve('delete'))

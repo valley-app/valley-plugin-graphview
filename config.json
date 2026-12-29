@@ -792,13 +792,13 @@
     "realm": {
       "read": "none",
       "write": "none",
-      "index": false
+      "index": true
     }
   },
   "uiSlots": {
     "left_sidebar": {
       "kind": "frame",
-      "view": "valley.graph-view/global"
+      "view": "valley.graph-view/panel"
     },
     "right_sidebar": {
       "kind": "frame",
@@ -806,7 +806,7 @@
     },
     "main_workspace": {
       "kind": "frame",
-      "view": "valley.graph-view/globalTab"
+      "view": "valley.graph-view/page"
     }
   },
   "settingsView": "valley.graph-view/settings",
@@ -1031,14 +1031,14 @@
   ],
   "ui": {
     "views": {
-      "global": {
-        "export": "GlobalView"
+      "panel": {
+        "export": "PanelView"
       },
       "local": {
         "export": "LocalView"
       },
-      "globalTab": {
-        "export": "GlobalTabView"
+      "page": {
+        "export": "PageView"
       },
       "settings": {
         "export": "SettingsView"
@@ -1054,17 +1054,26 @@
       }
     },
     "routes": {
-      "global": {
-        "view": "valley.graph-view/global",
-        "slot": "left_sidebar"
+      "page": {
+        "view": "valley.graph-view/page",
+        "slot": "main_workspace",
+        "state": {
+          "$ref": "#/definitions/view"
+        }
+      },
+      "panel": {
+        "view": "valley.graph-view/panel",
+        "slot": "left_sidebar",
+        "state": {
+          "$ref": "#/definitions/view"
+        }
       },
       "local": {
         "view": "valley.graph-view/local",
-        "slot": "right_sidebar"
-      },
-      "globalTab": {
-        "view": "valley.graph-view/globalTab",
-        "slot": "main_workspace"
+        "slot": "right_sidebar",
+        "state": {
+          "$ref": "#/definitions/view"
+        }
       }
     },
     "commands": [
@@ -1073,7 +1082,7 @@
         "label": "Graph: open",
         "labelKey": "auto.294209f3ac65",
         "paletteSafe": true,
-        "sideEffect": "execute",
+        "sideEffect": "read",
         "input": {
           "schema": {
             "type": "object",
@@ -1085,51 +1094,21 @@
             "additionalProperties": false
           }
         },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "opened": {
-              "const": true
-            }
-          },
-          "required": [
-            "opened"
-          ],
-          "additionalProperties": false
-        },
         "run": {
-          "kind": "view",
-          "handler": "openCommand"
+          "kind": "route",
+          "route": "page"
         },
-        "menu": false,
-        "limits": {
-          "requestBytes": 1048576,
-          "responseBytes": 1048576
-        },
-        "revisionMethod": "openRevision",
-        "textMethod": "openText"
+        "menu": false
       },
       {
         "id": "open-local",
         "label": "Open local graph view",
         "labelKey": "surface.openLocal",
         "paletteSafe": true,
-        "sideEffect": "execute",
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "opened": {
-              "const": true
-            }
-          },
-          "required": [
-            "opened"
-          ],
-          "additionalProperties": false
-        },
+        "sideEffect": "read",
         "run": {
-          "kind": "view",
-          "handler": "openLocalCommand"
+          "kind": "route",
+          "route": "local"
         },
         "menu": {
           "group": "view",
@@ -1137,11 +1116,17 @@
           "label": "Open Local Graph",
           "labelKey": "menu.openLocal"
         },
-        "limits": {
-          "requestBytes": 1048576,
-          "responseBytes": 1048576
-        },
-        "revisionMethod": "openLocalRevision"
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
       },
       {
         "id": "search",
@@ -1161,6 +1146,12 @@
               "query"
             ],
             "additionalProperties": false
+          },
+          "cli": {
+            "positional": [
+              "query"
+            ],
+            "joined": "query"
           }
         },
         "outputSchema": {
@@ -1176,7 +1167,6 @@
           ],
           "additionalProperties": false
         },
-        "usage": "graphView search <query>  (supports tag:/path: operators, - negates)",
         "run": {
           "kind": "view",
           "handler": "searchCommand"
@@ -1185,8 +1175,9 @@
           "requestBytes": 1048576,
           "responseBytes": 1048576
         },
-        "revisionMethod": "searchRevision",
-        "textMethod": "searchText"
+        "revisionMethod": "graphRevision",
+        "textMethod": "searchText",
+        "description": "Filters the graph by a query and opens it. tag: and path: narrow the search, a leading - excludes."
       },
       {
         "id": "focus",
@@ -1199,13 +1190,20 @@
             "type": "object",
             "properties": {
               "path": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\S"
               }
             },
             "required": [
               "path"
             ],
             "additionalProperties": false
+          },
+          "cli": {
+            "positional": [
+              "path"
+            ],
+            "joined": "path"
           }
         },
         "outputSchema": {
@@ -1221,7 +1219,6 @@
           ],
           "additionalProperties": false
         },
-        "usage": "graphView focus <realm-relative path>",
         "run": {
           "kind": "view",
           "handler": "focusCommand"
@@ -1230,8 +1227,9 @@
           "requestBytes": 1048576,
           "responseBytes": 1048576
         },
-        "revisionMethod": "focusRevision",
-        "textMethod": "focusText"
+        "revisionMethod": "graphRevision",
+        "textMethod": "focusText",
+        "description": "Filters the graph to one file of the realm, centres on it and opens it."
       },
       {
         "id": "inspect",
@@ -1248,209 +1246,18 @@
               }
             },
             "additionalProperties": false
+          },
+          "cli": {
+            "flags": {
+              "local": "local"
+            }
           }
         },
         "outputSchema": {
           "type": "object",
           "properties": {
             "config": {
-              "type": "object",
-              "properties": {
-                "plugins": {
-                  "type": "object",
-                  "propertyNames": {
-                    "maxLength": 256
-                  },
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "maxProperties": 1000
-                },
-                "sourceColors": {
-                  "type": "object",
-                  "properties": {
-                    "tags": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "attachments": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "orphans": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "plugins": {
-                      "type": "object",
-                      "propertyNames": {
-                        "maxLength": 256
-                      },
-                      "additionalProperties": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "maxProperties": 1000
-                    }
-                  },
-                  "required": [
-                    "tags",
-                    "attachments",
-                    "orphans",
-                    "plugins"
-                  ],
-                  "additionalProperties": false
-                },
-                "filters": {
-                  "type": "object",
-                  "properties": {
-                    "base": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "rules": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "maxLength": 65536
-                          },
-                          "query": {
-                            "type": "string",
-                            "maxLength": 65536
-                          },
-                          "exclude": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "query",
-                          "exclude"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "maxItems": 1000
-                    },
-                    "showTags": {
-                      "type": "boolean"
-                    },
-                    "showAttachments": {
-                      "type": "boolean"
-                    },
-                    "showOrphans": {
-                      "type": "boolean"
-                    },
-                    "existingOnly": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "base",
-                    "rules",
-                    "showTags",
-                    "showAttachments",
-                    "showOrphans",
-                    "existingOnly"
-                  ],
-                  "additionalProperties": false
-                },
-                "colorGroups": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "query": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "color": {
-                        "type": "string",
-                        "maxLength": 65536
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "query",
-                      "color"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "maxItems": 1000
-                },
-                "display": {
-                  "type": "object",
-                  "properties": {
-                    "showArrows": {
-                      "type": "boolean"
-                    },
-                    "nodeSize": {
-                      "type": "number"
-                    },
-                    "linkThickness": {
-                      "type": "number"
-                    },
-                    "textFade": {
-                      "type": "number"
-                    },
-                    "showLegend": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "showArrows",
-                    "nodeSize",
-                    "linkThickness",
-                    "textFade",
-                    "showLegend"
-                  ],
-                  "additionalProperties": false
-                },
-                "forces": {
-                  "type": "object",
-                  "properties": {
-                    "center": {
-                      "type": "number"
-                    },
-                    "repel": {
-                      "type": "number"
-                    },
-                    "link": {
-                      "type": "number"
-                    },
-                    "linkDistance": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "center",
-                    "repel",
-                    "link",
-                    "linkDistance"
-                  ],
-                  "additionalProperties": false
-                },
-                "localDepth": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "plugins",
-                "sourceColors",
-                "filters",
-                "colorGroups",
-                "display",
-                "forces",
-                "localDepth"
-              ],
-              "additionalProperties": false
+              "$ref": "#/definitions/graph"
             },
             "saved": {
               "type": "array",
@@ -1459,9 +1266,6 @@
                 "properties": {
                   "plugins": {
                     "type": "object",
-                    "propertyNames": {
-                      "maxLength": 256
-                    },
                     "additionalProperties": {
                       "type": "boolean"
                     },
@@ -1484,9 +1288,6 @@
                       },
                       "plugins": {
                         "type": "object",
-                        "propertyNames": {
-                          "maxLength": 256
-                        },
                         "additionalProperties": {
                           "type": "string",
                           "maxLength": 65536
@@ -1665,209 +1466,10 @@
               "maxLength": 65536
             },
             "defaultConfig": {
-              "type": "object",
-              "properties": {
-                "plugins": {
-                  "type": "object",
-                  "propertyNames": {
-                    "maxLength": 256
-                  },
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "maxProperties": 1000
-                },
-                "sourceColors": {
-                  "type": "object",
-                  "properties": {
-                    "tags": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "attachments": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "orphans": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "plugins": {
-                      "type": "object",
-                      "propertyNames": {
-                        "maxLength": 256
-                      },
-                      "additionalProperties": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "maxProperties": 1000
-                    }
-                  },
-                  "required": [
-                    "tags",
-                    "attachments",
-                    "orphans",
-                    "plugins"
-                  ],
-                  "additionalProperties": false
-                },
-                "filters": {
-                  "type": "object",
-                  "properties": {
-                    "base": {
-                      "type": "string",
-                      "maxLength": 65536
-                    },
-                    "rules": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "maxLength": 65536
-                          },
-                          "query": {
-                            "type": "string",
-                            "maxLength": 65536
-                          },
-                          "exclude": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "query",
-                          "exclude"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "maxItems": 1000
-                    },
-                    "showTags": {
-                      "type": "boolean"
-                    },
-                    "showAttachments": {
-                      "type": "boolean"
-                    },
-                    "showOrphans": {
-                      "type": "boolean"
-                    },
-                    "existingOnly": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "base",
-                    "rules",
-                    "showTags",
-                    "showAttachments",
-                    "showOrphans",
-                    "existingOnly"
-                  ],
-                  "additionalProperties": false
-                },
-                "colorGroups": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "query": {
-                        "type": "string",
-                        "maxLength": 65536
-                      },
-                      "color": {
-                        "type": "string",
-                        "maxLength": 65536
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "query",
-                      "color"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "maxItems": 1000
-                },
-                "display": {
-                  "type": "object",
-                  "properties": {
-                    "showArrows": {
-                      "type": "boolean"
-                    },
-                    "nodeSize": {
-                      "type": "number"
-                    },
-                    "linkThickness": {
-                      "type": "number"
-                    },
-                    "textFade": {
-                      "type": "number"
-                    },
-                    "showLegend": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "showArrows",
-                    "nodeSize",
-                    "linkThickness",
-                    "textFade",
-                    "showLegend"
-                  ],
-                  "additionalProperties": false
-                },
-                "forces": {
-                  "type": "object",
-                  "properties": {
-                    "center": {
-                      "type": "number"
-                    },
-                    "repel": {
-                      "type": "number"
-                    },
-                    "link": {
-                      "type": "number"
-                    },
-                    "linkDistance": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "center",
-                    "repel",
-                    "link",
-                    "linkDistance"
-                  ],
-                  "additionalProperties": false
-                },
-                "localDepth": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "plugins",
-                "sourceColors",
-                "filters",
-                "colorGroups",
-                "display",
-                "forces",
-                "localDepth"
-              ],
-              "additionalProperties": false
+              "$ref": "#/definitions/graph"
             },
             "pins": {
               "type": "object",
-              "propertyNames": {
-                "maxLength": 256
-              },
               "additionalProperties": {
                 "type": "object",
                 "properties": {
@@ -1920,7 +1522,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "\\S"
               },
               "to": {
                 "type": "string"
@@ -1930,6 +1532,16 @@
               }
             },
             "additionalProperties": false
+          },
+          "cli": {
+            "positional": [
+              "name"
+            ],
+            "joined": "name",
+            "flags": {
+              "to": "to",
+              "local": "local"
+            }
           }
         },
         "outputSchema": {
@@ -1953,7 +1565,7 @@
           "requestBytes": 1048576,
           "responseBytes": 1048576
         },
-        "revisionMethod": "presetSaveRevision"
+        "revisionMethod": "graphRevision"
       },
       {
         "id": "preset-select",
@@ -1970,7 +1582,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "\\S"
               },
               "to": {
                 "type": "string"
@@ -1980,6 +1592,16 @@
               }
             },
             "additionalProperties": false
+          },
+          "cli": {
+            "positional": [
+              "name"
+            ],
+            "joined": "name",
+            "flags": {
+              "to": "to",
+              "local": "local"
+            }
           }
         },
         "outputSchema": {
@@ -2003,7 +1625,7 @@
           "requestBytes": 1048576,
           "responseBytes": 1048576
         },
-        "revisionMethod": "presetSelectRevision"
+        "revisionMethod": "graphRevision"
       },
       {
         "id": "preset-rename",
@@ -2015,21 +1637,33 @@
           "schema": {
             "type": "object",
             "required": [
-              "name"
+              "name",
+              "to"
             ],
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "\\S"
               },
               "to": {
-                "type": "string"
+                "type": "string",
+                "pattern": "\\S"
               },
               "local": {
                 "type": "boolean"
               }
             },
             "additionalProperties": false
+          },
+          "cli": {
+            "positional": [
+              "name"
+            ],
+            "joined": "name",
+            "flags": {
+              "to": "to",
+              "local": "local"
+            }
           }
         },
         "outputSchema": {
@@ -2053,7 +1687,7 @@
           "requestBytes": 1048576,
           "responseBytes": 1048576
         },
-        "revisionMethod": "presetRenameRevision"
+        "revisionMethod": "graphRevision"
       },
       {
         "id": "preset-delete",
@@ -2070,7 +1704,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "\\S"
               },
               "to": {
                 "type": "string"
@@ -2080,6 +1714,16 @@
               }
             },
             "additionalProperties": false
+          },
+          "cli": {
+            "positional": [
+              "name"
+            ],
+            "joined": "name",
+            "flags": {
+              "to": "to",
+              "local": "local"
+            }
           }
         },
         "outputSchema": {
@@ -2103,7 +1747,7 @@
           "requestBytes": 1048576,
           "responseBytes": 1048576
         },
-        "revisionMethod": "presetDeleteRevision"
+        "revisionMethod": "graphRevision"
       },
       {
         "id": "pin",
@@ -2133,6 +1777,17 @@
               }
             },
             "additionalProperties": false
+          },
+          "cli": {
+            "positional": [
+              "id"
+            ],
+            "joined": "id",
+            "flags": {
+              "x": "x",
+              "y": "y",
+              "local": "local"
+            }
           }
         },
         "outputSchema": {
@@ -2225,11 +1880,11 @@
           "kind": "view",
           "handler": "propertiesEditCommand"
         },
-        "revisionMethod": "propertiesEditRevision"
+        "revisionMethod": "propertiesRevision"
       },
       {
         "id": "sources",
-        "label": "List enabled plugin sources contributing graph nodes",
+        "label": "Graph: List plugin sources",
         "description": "List enabled plugin sources contributing graph nodes",
         "sideEffect": "read",
         "paletteSafe": false,
@@ -2284,8 +1939,9 @@
         },
         "run": {
           "kind": "backend",
-          "handler": "commandSourcePlugins"
-        }
+          "handler": "sourcesCommand"
+        },
+        "labelKey": "surface.sources"
       }
     ],
     "codeBlocks": [
@@ -2325,7 +1981,11 @@
         "pluginSurfaces": [
           "main_workspace"
         ],
-        "view": "valley.graph-view/info"
+        "view": "valley.graph-view/info",
+        "values": {
+          "kind": "published",
+          "id": "info"
+        }
       },
       {
         "id": "graphView.properties",
@@ -2336,8 +1996,530 @@
           "main_workspace"
         ],
         "editCommand": "properties-edit",
-        "view": "valley.graph-view/properties"
+        "view": "valley.graph-view/properties",
+        "values": {
+          "kind": "published",
+          "id": "properties"
+        }
+      }
+    ],
+    "state": [
+      "realm",
+      "activePath",
+      "files.revealLabel"
+    ],
+    "published": [
+      {
+        "id": "view",
+        "scope": "surface",
+        "schema": {
+          "$ref": "#/definitions/shownView"
+        }
+      },
+      {
+        "id": "details",
+        "scope": "plugin",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "object",
+              "properties": {
+                "nodes": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "links": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "name": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "groups": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "nodes",
+                "links",
+                "name",
+                "groups"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "info",
+        "scope": "plugin",
+        "schema": {
+          "$ref": "#/definitions/facts"
+        }
+      },
+      {
+        "id": "properties",
+        "scope": "plugin",
+        "schema": {
+          "$ref": "#/definitions/facts"
+        }
+      }
+    ],
+    "bookmarks": [
+      {
+        "id": "graphView.main_workspace",
+        "slot": "main_workspace",
+        "route": "page",
+        "capture": "view",
+        "stateSchema": {
+          "$ref": "#/definitions/savedView"
+        },
+        "itemStateSchema": {
+          "$ref": "#/definitions/savedItem"
+        },
+        "description": "Graph view",
+        "descriptionKey": "bookmark.view"
+      },
+      {
+        "id": "graphView.left_sidebar",
+        "slot": "left_sidebar",
+        "route": "panel",
+        "capture": "view",
+        "stateSchema": {
+          "$ref": "#/definitions/savedView"
+        },
+        "itemStateSchema": {
+          "$ref": "#/definitions/savedItem"
+        },
+        "description": "Graph view",
+        "descriptionKey": "bookmark.view"
+      },
+      {
+        "id": "graphView.right_sidebar",
+        "slot": "right_sidebar",
+        "route": "local",
+        "capture": "view",
+        "stateSchema": {
+          "$ref": "#/definitions/savedView"
+        },
+        "itemStateSchema": {
+          "$ref": "#/definitions/savedItem"
+        },
+        "description": "Graph view",
+        "descriptionKey": "bookmark.view"
+      }
+    ],
+    "footerDetails": [
+      {
+        "id": "graphView.details",
+        "label": "Graph",
+        "labelKey": "auto.9a7405ebcedd",
+        "pluginViews": true,
+        "items": [
+          {
+            "id": "nodes",
+            "label": "Nodes",
+            "labelKey": "graph.info.nodes",
+            "kind": "text"
+          },
+          {
+            "id": "links",
+            "label": "Links",
+            "labelKey": "graph.info.links",
+            "kind": "text"
+          },
+          {
+            "id": "name",
+            "label": "Graph name",
+            "labelKey": "graph.name",
+            "kind": "text"
+          },
+          {
+            "id": "groups",
+            "label": "Groups",
+            "labelKey": "graph.info.groups",
+            "kind": "text"
+          }
+        ],
+        "defaultItems": [
+          "nodes",
+          "links"
+        ],
+        "values": {
+          "kind": "published",
+          "id": "details"
+        }
       }
     ]
+  },
+  "definitions": {
+    "view": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "centerId": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "savedView": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string"
+        },
+        "section": {
+          "type": "union",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "centerId": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "savedItem": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string"
+        },
+        "section": {
+          "type": "union",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "centerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "centerId"
+      ],
+      "additionalProperties": false
+    },
+    "shownView": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "section": {
+          "type": "union",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "centerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "preset",
+        "section"
+      ],
+      "additionalProperties": false
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "unknown"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "graph": {
+      "type": "object",
+      "properties": {
+        "plugins": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "maxProperties": 1000
+        },
+        "sourceColors": {
+          "type": "object",
+          "properties": {
+            "tags": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "attachments": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "orphans": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "plugins": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "maxProperties": 1000
+            }
+          },
+          "required": [
+            "tags",
+            "attachments",
+            "orphans",
+            "plugins"
+          ],
+          "additionalProperties": false
+        },
+        "filters": {
+          "type": "object",
+          "properties": {
+            "base": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "query": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "exclude": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "query",
+                  "exclude"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 1000
+            },
+            "showTags": {
+              "type": "boolean"
+            },
+            "showAttachments": {
+              "type": "boolean"
+            },
+            "showOrphans": {
+              "type": "boolean"
+            },
+            "existingOnly": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "base",
+            "rules",
+            "showTags",
+            "showAttachments",
+            "showOrphans",
+            "existingOnly"
+          ],
+          "additionalProperties": false
+        },
+        "colorGroups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "query": {
+                "type": "string",
+                "maxLength": 65536
+              },
+              "color": {
+                "type": "string",
+                "maxLength": 65536
+              }
+            },
+            "required": [
+              "id",
+              "query",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 1000
+        },
+        "display": {
+          "type": "object",
+          "properties": {
+            "showArrows": {
+              "type": "boolean"
+            },
+            "nodeSize": {
+              "type": "number"
+            },
+            "linkThickness": {
+              "type": "number"
+            },
+            "textFade": {
+              "type": "number"
+            },
+            "showLegend": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "showArrows",
+            "nodeSize",
+            "linkThickness",
+            "textFade",
+            "showLegend"
+          ],
+          "additionalProperties": false
+        },
+        "forces": {
+          "type": "object",
+          "properties": {
+            "center": {
+              "type": "number"
+            },
+            "repel": {
+              "type": "number"
+            },
+            "link": {
+              "type": "number"
+            },
+            "linkDistance": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "center",
+            "repel",
+            "link",
+            "linkDistance"
+          ],
+          "additionalProperties": false
+        },
+        "localDepth": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "plugins",
+        "sourceColors",
+        "filters",
+        "colorGroups",
+        "display",
+        "forces",
+        "localDepth"
+      ],
+      "additionalProperties": false
+    }
   }
 }

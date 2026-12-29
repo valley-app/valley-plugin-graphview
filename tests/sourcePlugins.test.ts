@@ -1,7 +1,7 @@
-import { assertCommandOutput } from './commandContracts'
+import { commandOutput } from './commandContracts'
 import { expect, it, vi } from 'vitest'
 import type { PluginBackendApi, PluginBackendOperationContext } from '@valley/plugin-sdk'
-import { register } from '../src/backend'
+import { register, sourcesCommand } from '../src/backend'
 
 it('describes only registered graph data, deduplicating local and qualified datasets', async () => {
   const handle = vi.fn<PluginBackendApi['rpc']['handle']>(() => () => {}), handleOperation = vi.fn<PluginBackendApi['rpc']['handleOperation']>(() => () => {})
@@ -25,13 +25,18 @@ it('describes only registered graph data, deduplicating local and qualified data
     ] }
   } as unknown as PluginBackendApi
   const dispose = register(api)
-  const operation = handleOperation.mock.calls.find(([id]) => id === 'command.sourcePlugins')
-  expect(operation?.[0]).toBe('command.sourcePlugins')
-  expect(await operation![1]({}, { api: { plugins: { list: async () => [] } } } as unknown as PluginBackendOperationContext)).toEqual([])
-  expect(handle.mock.calls[0][0]).toBe('sourcePlugins')
-  expect(assertCommandOutput('command.sourcePlugins', {}, await handle.mock.calls[0][1]({}))).toEqual([
+  // Valley calls the declared command through its export; registered as an operation as well, it would be answered twice.
+  expect(handleOperation.mock.calls.map(([id]) => id)).not.toContain('sourcesCommand')
+  expect(handle.mock.calls.map(([id]) => id)).toEqual(['sourcePlugins'])
+  const expected = [
     { id: 'fieldwork', name: 'Fieldwork', version: '1.0.0', author: [], nodeTypes: ['Observations', 'Archive notes'], linksSourceFiles: true },
     { id: 'fallback', name: 'Fallback', version: '1.0.0', author: [], nodeTypes: ['Fallback'], linksSourceFiles: false }
-  ])
+  ]
+  expect(await handle.mock.calls[0][1]({})).toEqual(expected)
+  const answer = await sourcesCommand({}, { api } as unknown as PluginBackendOperationContext)
+  commandOutput('sources', answer)
+  expect(answer).toEqual(expected)
+  // The command reads as its caller may, not as the plugin does.
+  expect(await sourcesCommand({}, { api: { plugins: { list: async () => [] } } } as unknown as PluginBackendOperationContext)).toEqual([])
   dispose()
 })

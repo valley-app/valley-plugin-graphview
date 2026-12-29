@@ -38,16 +38,9 @@ const CSS = `
   color:var(--text-secondary); font-size:0.75rem; text-align:center; padding:0 16px; pointer-events:none; }
 
 /* Every stacked bar includes its separator in the shared height. */
-.graphview-topbar, .graphview-searchbar, .graphview-namebar, .graphview-chipbar, .graphview-depthbar {
+.graphview-searchbar, .graphview-namebar, .graphview-chipbar, .graphview-depthbar {
   box-sizing:border-box; height:var(--app-bar-height); min-height:var(--app-bar-height);
   max-height:var(--app-bar-height); flex:0 0 var(--app-bar-height); border-bottom:1px solid var(--border-light); }
-.graphview-topbar { position:relative; display:flex; align-items:center;
-  padding:0 calc(var(--plugin-actions-offset, 0px) + var(--space-3)) 0 calc(var(--plugin-navigation-offset, 0px) + var(--space-3));
-  background:var(--container-color-alt); }
-.graphview-topbar-title { position:absolute; left:50%; transform:translateX(-50%);
-  max-width:max(0px, calc(100% - 2 * max(calc(var(--plugin-navigation-offset, 0px) + var(--space-3)), calc(var(--plugin-actions-offset, 0px) + var(--space-3)))));
-  color:var(--text-secondary); font-size:var(--smaller-font-size); font-weight:400; pointer-events:none; }
-.graphview-title-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .graphview-searchbar { background:var(--container-color-alt); }
 .graphview-find { display:flex; flex:1 1 auto; width:100%; min-width:0; }
 .graphview-find-count { flex:0 0 auto; font-size:0.6875rem; font-variant-numeric:tabular-nums; color:var(--search-field-placeholder); }

@@ -10,7 +10,7 @@ let kernel: LayoutKernel
 
 beforeAll(async () => {
   const module = await loadPackageWasm(process.cwd(), 'layout')
-  kernel = await loadLayoutKernel(createMockValleyApi({ manifest: { id: 'graphView' }, wasm: { modules: [module] } }).api)
+  kernel = await loadLayoutKernel(createMockValleyApi({ wasm: { modules: [module] } }).api)
 })
 
 describe('layout kernel parity with the frozen JavaScript goldens', () => {

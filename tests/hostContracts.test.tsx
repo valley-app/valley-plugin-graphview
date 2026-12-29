@@ -1,71 +1,84 @@
 import { readdirSync, readFileSync as readStyleFile } from 'node:fs'
 import { join as joinStylePath } from 'node:path'
+import * as React from 'react'
+import { act, cleanup, render } from '@testing-library/react'
 import { DEFAULT_PALETTE } from '@valley/plugin-sdk/palette'
-import type { ValleyPluginManifest } from '@valley/plugin-sdk/types'
-import { initRuntime } from '../src/runtime'
-import { registerGraphFence } from '../src/fence'
 import { afterEach, describe, expect, it } from 'vitest'
-import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_BOOKMARK_V1 } from '@valley/plugin-sdk'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { PLUGIN_SURFACE_V1, type PluginSurfaceProvider } from '@valley/plugin-sdk'
+import { createMockValleyApi, GRAPH_ID } from './harness'
+import { compile, declaredCommands, written } from './commandContracts'
 import * as plugin from '../src/index'
+import * as backend from '../src/backend'
 import manifest from '../manifest.json'
 import config from '../config.json'
+import en from '../locales/en.json'
 import { injectStyles } from '../src/styles'
 
-const id = manifest.id
-const withoutProperties = false
-const requiresWritePreview = false
-const declared = { ...manifest, ...config } as unknown as ValleyPluginManifest
+const exported = plugin as unknown as Record<string, unknown>
+const local = (id: string) => id.replace(`${GRAPH_ID}/`, '')
 
-afterEach(() => { document.head.querySelectorAll('style[id]').forEach((style) => style.remove()); delete document.documentElement.dataset.theme })
+afterEach(() => { cleanup(); document.head.querySelectorAll('style[id]').forEach((style) => style.remove()); delete document.documentElement.dataset.theme })
 
 describe('package host contracts', () => {
-  it('registers attributed command schemas and declared contextual surfaces', async () => {
-    const mock = createMockValleyApi({ manifest: declared })
+  it('declares its views, commands and code block, registers none of them at run time, and disposes cleanly', async () => {
+    expect(manifest).toMatchObject({ apiVersion: 6, id: GRAPH_ID, replaces: ['graphView'] })
+    const mock = createMockValleyApi()
     const dispose = plugin.register(mock.api)
-    try {
-      await Promise.resolve()
-      const commands = mock.api.commands.list()
-      expect(commands.length, `${id} did not register its commands`).toBeGreaterThan(0)
-      expect(commands.filter((command) => command.acceptsInput && !command.inputSchema).map((command) => command.id)).toEqual([])
-      expect(commands.every((command) => command.pluginId === id && command.id.startsWith(`${id}:`))).toBe(true)
-      if (requiresWritePreview) {
-        expect(mock.commands.filter((command) => command.sideEffect === 'write' && (!command.preview || !command.revision)).map((command) => command.id)).toEqual([])
-      }
-      const properties = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)
-      const declaredExtensions = (declared.provides ?? []).filter((contract) => contract.kind === 'extension').map((contract) => contract.id)
-      if (withoutProperties) {
-        expect(declaredExtensions).not.toContain(METADATA_PANEL_SEGMENT_V1.id)
-        expect(properties).toEqual([])
-      } else {
-        expect(declaredExtensions).toContain(METADATA_PANEL_SEGMENT_V1.id)
-        expect(properties.length, `${id} did not register contextual Properties`).toBeGreaterThan(0)
-      }
-      expect(declaredExtensions).toContain(PLUGIN_SURFACE_V1.id)
-      for (const { extension } of properties) {
-        expect(extension.pluginSurfaces === undefined || extension.pluginSurfaces.every((surface) => surface === 'main_workspace')).toBe(true)
-        expect(extension.inspect, `${id}:${extension.id} is missing machine-readable Properties`).toBeTypeOf('function')
-        if (extension.editCommand) {
-          expect(extension.editCommand).not.toContain(':')
-          expect(commands.find((command) => command.id === `${id}:${extension.editCommand}`), extension.editCommand).toMatchObject({ pluginId: id, sideEffect: 'write' })
-        }
-      }
-      const surfaces = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).map(({ extension }) => extension.surface)
-      const bookmarks = mock.api.interop.services.providers(WORKSPACE_BOOKMARK_V1)
-      expect(bookmarks).toHaveLength(surfaces.length)
-      for (const surface of Object.keys(declared.uiSlots ?? {})) {
-        const provider = bookmarks.find(provider => (provider.metadata as { surface: string }).surface === surface)!
-        expect(provider).toBeDefined()
-        const captured = await provider.invoke('capture', [{ surface }])
-        expect(captured).toMatchObject({ ok: true, value: { status: 'ready', bookmark: { surface, title: expect.any(String), description: expect.any(String), state: expect.any(Object) } } })
-      }
-
-      for (const surface of Object.keys(declared.uiSlots ?? {})) expect(surfaces, `${id}:${surface}`).toContain(surface)
-      if (Object.keys(declared.fileViews ?? {}).length) expect(surfaces).toContain('main_workspace')
-      if (properties.some(({ extension }) => extension.pluginSurfaces?.includes('main_workspace'))) expect(surfaces).toContain('main_workspace')
-      expect(new Set(commands.map((command) => command.id)).size).toBe(commands.length)
-    } finally { dispose() }
+    expect(mock.api.registerView).not.toHaveBeenCalled()
+    expect(mock.commands).toEqual([])
+    expect(mock.codeBlockRenderers.size).toBe(0)
+    for (const [id, view] of Object.entries(config.ui.views)) expect(typeof exported[view.export], id).toBe('function')
+    const named = [...Object.values(config.uiSlots).map((slot) => slot.view), config.settingsView, ...config.ui.codeBlocks.map((block) => block.view), ...config.ui.propertiesSegments.map((segment) => segment.view), ...Object.values(config.ui.routes).map((route) => route.view)]
+    for (const id of named) expect(Object.keys(config.ui.views)).toContain(local(id))
+    for (const command of declaredCommands) {
+      const home = command.run.kind === 'backend' ? backend as unknown as Record<string, unknown> : exported
+      if (command.run.kind === 'route') expect(Object.keys(config.ui.routes), command.id).toContain(command.run.route)
+      else for (const name of [command.run.handler, command.revisionMethod, command.textMethod]) if (name) expect(typeof home[name], `${command.id}: ${name}`).toBe('function')
+      // A change is undone as it was made, so an approval is tied to what it replaces.
+      if (command.sideEffect !== 'read') expect(command.revisionMethod, command.id).toBeTruthy()
+    }
+    await dispose()
+    expect(mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)).toEqual([])
   })
+
+  it('has an English text for every declared label key', () => {
+    const keys = [...JSON.stringify(config).matchAll(/"(?:label|description)Key":"([^"]+)"/g)].map(([, key]) => key)
+    expect(keys.length).toBeGreaterThan(20)
+    for (const key of keys) expect(Object.keys(en), key).toContain(key)
+  })
+
+  it('keeps the ids a person has bookmarks, footer choices and Properties order under', () => {
+    expect(config.ui.bookmarks.map(({ id }) => id)).toEqual(['graphView.main_workspace', 'graphView.left_sidebar', 'graphView.right_sidebar'])
+    expect(config.ui.footerDetails.map(({ id, defaultItems }) => [id, defaultItems])).toEqual([['graphView.details', ['nodes', 'links']]])
+    expect(config.ui.propertiesSegments.map(({ id }) => id)).toEqual(['graphView.info', 'graphView.properties'])
+    expect(config.ui.propertiesSegments[1].editCommand).toBe('properties-edit')
+  })
+
+  it('publishes what a bookmark of each mounted surface keeps, and shows it again', async () => {
+    const mock = createMockValleyApi({ activePath: 'Fern.md', indexEntries: [{ relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 0, frontmatter: {} }] })
+    const dispose = plugin.register(mock.api)
+    const surfaces = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1).map(({ extension }) => extension)
+    const page = surfaces.find(({ surface }) => surface === 'main_workspace') as PluginSurfaceProvider
+    const { PageView, PanelView, LocalView } = plugin
+    await act(async () => { render(<><PageView surfaceId="page" /><PanelView surfaceId="panel" /><LocalView surfaceId="local" /></>) })
+    expect(mock.readPublished('view', 'page')).toEqual({ title: 'Graph', preset: '', section: null })
+    expect(mock.readPublished('view', 'panel')).toEqual({ title: 'Graph', preset: '', section: 'graphs' })
+    expect(mock.readPublished('view', 'local')).toEqual({ title: 'Fern', itemId: 'Fern.md', preset: '', section: null, centerId: 'Fern.md' })
+    await act(async () => { await page.restore({ centerId: 'Fern.md' }) })
+    const { title, itemId, ...state } = mock.readPublished('view', 'page') as Record<string, never>
+    expect({ title, itemId }).toEqual({ title: 'Fern', itemId: 'Fern.md' })
+    for (const bookmark of config.ui.bookmarks) expect(Object.keys(written(bookmark.itemStateSchema).properties as object), bookmark.id).toEqual(Object.keys(state))
+    for (const [id, route] of Object.entries(config.ui.routes)) for (const part of [state, {}, { preset: '' }]) expect(compile(route.state)(part), id).toBe(true)
+    await act(async () => { await page.restore({ preset: '' }) })
+    expect(mock.readPublished('view', 'page')).toEqual({ title: 'Graph', preset: '', section: null })
+    await act(async () => { await page.restore(state) })
+    expect(page.getSnapshot().item).toMatchObject({ id: 'Fern.md', title: 'Fern' })
+    // Opened by the command alone, the page comes up as it was left.
+    await act(async () => { await page.restore({}, undefined, { route: 'page' }) })
+    expect(page.getSnapshot().item).toMatchObject({ id: 'Fern.md' })
+    await dispose()
+  })
+
   it('owns and disposes its stylesheet in every theme', () => {
     for (const theme of ['dark', 'light']) {
       document.documentElement.dataset.theme = theme
@@ -77,17 +90,6 @@ describe('package host contracts', () => {
       }
     }
   })
-})
-
-it('disposes the lazily mounted fence stylesheet', () => {
-  const mock = createMockValleyApi({ manifest: declared })
-  initRuntime(mock.api)
-  const dispose = registerGraphFence()
-  expect(document.getElementById('notes-graph-fence-styles')).toBeNull()
-  mock.codeBlockRenderers.get('graph')?.('', document.createElement('div'), { path: null, meta: null })
-  expect(document.querySelectorAll('#notes-graph-fence-styles')).toHaveLength(1)
-  dispose()
-  expect(document.getElementById('notes-graph-fence-styles')).toBeNull()
 })
 
 function styleSources(root: string): string[] {

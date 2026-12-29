@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { paletteRef } from '@valley/plugin-sdk/palette'
 import { DEFAULT_CONFIG, mergeConfig } from '../src/settings'
 import type { GraphConfig } from '../src/types'
+import type { NoteDocument } from '@valley/plugin-sdk'
+import { createGraphProjection, graphPluginColors } from '../src/graphModel'
 
 /** Stable deep equality for configs (mergeConfig output has a fixed key order). */
 const configEquals = (a: GraphConfig, b: GraphConfig): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -121,6 +123,27 @@ describe('configEquals', () => {
   })
 })
 
+describe('settings saved before the plugins got their full ids', () => {
+  // A realm of 2.3.6: Calendar switched off with a color of its own, in the Default graph and in a saved one.
+  const saved = { plugins: { calendar: false, todo: true }, sourceColors: { plugins: { calendar: 'palette:teal' } } }
+  // What `migrate-plugin-ids` does with them at the place `graph`: it turns the keys and nothing else.
+  const ids: Record<string, string> = { calendar: 'valley.calendar', todo: 'nausicaa.todo' }
+  const turn = <T,>(values: Record<string, T>) => Object.fromEntries(Object.entries(values).map(([id, value]) => [ids[id] ?? id, value]))
+  const turned = { ...saved, plugins: turn(saved.plugins), sourceColors: { plugins: turn(saved.sourceColors.plugins) } }
+  const document = (pluginId: string): NoteDocument => ({ id: `plugin:${pluginId}/items/fern`, ref: { pluginId, sourceId: 'items', itemId: 'fern' }, title: 'Fern', body: '', explicitTags: [], tags: [], links: [], readOnly: false, revision: 1, realmGeneration: 1, navigation: { command: `${pluginId}:open`, args: {} } })
+  const documents = ['valley.calendar', 'nausicaa.todo'].map(document)
+  const sources = documents.map(({ ref: { pluginId } }) => ({ pluginId, sourceId: 'items', label: pluginId }))
+  const shown = (config: GraphConfig) => createGraphProjection().update([], config.filters, documents, config.plugins, config.colorGroups, config.sourceColors, sources).nodes.map((node) => node.documentRef?.pluginId)
+
+  it('keep the switch and the color of a plugin under its new id', () => {
+    const config = mergeConfig(turned)
+    expect(config.plugins).toEqual({ 'valley.calendar': false, 'nausicaa.todo': true })
+    expect(config.sourceColors.plugins).toEqual({ 'valley.calendar': paletteRef('teal') })
+    expect(shown(config)).toEqual(['nausicaa.todo'])
+    expect(graphPluginColors(sources, config.sourceColors.plugins)['valley.calendar']).toBe(paletteRef('teal'))
+    expect(shown(mergeConfig({ ...turned, plugins: { 'valley.calendar': true } }))).toEqual(['valley.calendar', 'nausicaa.todo'])
+  })
+})
 
 it('uses the requested display and force defaults for every new graph', () => {
   expect(mergeConfig({}).display).toEqual({ showArrows: false, showLegend: false, textFade: 0.2, nodeSize: 1.2, linkThickness: 0.7 })

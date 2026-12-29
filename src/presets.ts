@@ -77,12 +77,15 @@ export class PresetStore {
   private pending = new Set<Promise<void>>()
   private writing = new Map<string, number>()
   private failures = new Map<string, Error>()
+  /** Whether the active graph was chosen since Graph started: what Valley resumes in the background gives way to it. */
+  chosen = false
 
   constructor(private keys: PresetKeys) {
     api.runtime.onBeforeUnload(() => this.flushBeforeUnload())
   }
 
   private persist(key: string, value: unknown): void {
+    if (key === this.keys.active) this.chosen = true
     this.dirty.set(key, value)
     this.failures.delete(key)
     this.writing.set(key, (this.writing.get(key) ?? 0) + 1)
@@ -206,6 +209,18 @@ export class PresetStore {
     this.write(this.keys.active)
   }
 
+  /** Whether a graph of this name is there; '' is the Default graph. */
+  has(name: string): boolean { return !name || this.get().saved.some((s) => s.name === name) }
+
+  /** Shows a graph without choosing it: Valley goes Back to a page, and which graph opens next time stays as it was. */
+  show(name: string): void {
+    const { active, saved, defaultConfig } = this.get()
+    const preset = name ? saved.find((s) => s.name === name) : undefined
+    if (name === active || (name && !preset)) return
+    this.flush()
+    this.set({ active: name, config: preset ? stripName(preset) : defaultConfig })
+  }
+
   private add(name: string, config: GraphConfig): boolean {
     const trimmed = name.trim()
     if (this.nameError(trimmed, '')) return false
@@ -302,7 +317,7 @@ export class PresetStore {
  * across module re-imports within one plugin load and is cleared on unload.
  */
 const stores = (): Map<string, PresetStore> =>
-  api.runtime.getOrCreate('graphView.presetStores', () => new Map())
+  api.runtime.getOrCreate('presetStores', () => new Map())
 
 export function storeFor(keys: PresetKeys): PresetStore {
   const registry = stores()

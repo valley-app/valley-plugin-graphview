@@ -80,6 +80,7 @@
   "surface.invalid": "Die Graph-Änderungen konnten nicht gespeichert werden. Prüfe die Werte und versuche es erneut.",
   "surface.openLocal": "Lokale Diagrammansicht öffnen",
   "surface.pin": "Graph: Knoten anheften oder lösen",
+  "surface.sources": "Graph: Plugin-Quellen auflisten",
   "surface.preset": "Gespeicherter Graph",
   "surface.preset-delete": "Graph: Gespeicherten Graphen löschen",
   "surface.preset-rename": "Graph: Gespeicherten Graphen umbenennen",

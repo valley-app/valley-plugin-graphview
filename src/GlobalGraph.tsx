@@ -1,5 +1,5 @@
 import { React, api } from './runtime'
-import type { NoteDocumentSource } from '@valley/plugin-sdk'
+import type { DeclaredSurfaceProps, NoteDocumentSource } from '@valley/plugin-sdk'
 import { readPaletteColor } from '@valley/plugin-sdk/palette'
 import { findMatches, graphPluginColors, graphPluginSources } from './graphModel'
 import { GraphCanvas } from './GraphCanvas'
@@ -11,6 +11,7 @@ import { GLOBAL_KEYS, readPins, writePins, type GraphPins, type PresetKeys } fro
 import type { GraphConfig, GraphData } from './types'
 import { uiText } from './localization'
 import { patchGraphSurface, useGraphSurface } from './surfaceState'
+import { usePublishedInfo, usePublishedView } from './surfaces'
 
 /** Pinned-position state persisted beside the graph config. */
 export function usePins(keys: PresetKeys): {
@@ -53,7 +54,8 @@ export function usePins(keys: PresetKeys): {
  * The header is the shared `panel-header`/`panel-title` every left-sidebar
  * panel wears; saved graphs live in the Graphs section, never in the header.
  */
-export const GlobalGraph = (): ReturnType<typeof React.createElement> => {
+export const GlobalGraph = ({ surfaceId }: Partial<DeclaredSurfaceProps>): ReturnType<typeof React.createElement> => {
+  usePublishedView('left_sidebar', surfaceId)
   const presets = useGraphPresets(GLOBAL_KEYS)
   const { section } = useGraphSurface('left_sidebar')
 
@@ -123,19 +125,13 @@ export const GraphLegend = ({ config, data, sources }: { config: GraphConfig; da
   )
 }
 
-export const GraphTabHeader = ({ name }: { name?: string }): ReturnType<typeof React.createElement> => (
-  <div className="graphview-topbar">
-    <span className="graphview-topbar-title graphview-title-text">{name || uiText('graph.default')}</span>
-  </div>
-)
-
 /**
- * Main-workspace tab: a name-only header, the full graph,
- * and its legend. Node/link counts live in workspace footer details. Settings live
- * in the left-sidebar panel — one store drives both, so a change there lands
+ * Main-workspace tab: the full graph and its legend. Valley draws the header
+ * with the graph's name and the node/link counts in the footer details. Settings
+ * live in the left-sidebar panel — one store drives both, so a change there lands
  * here immediately and the canvas stays uncovered.
  */
-export const GlobalGraphTab = (): ReturnType<typeof React.createElement> => {
+export const GlobalGraphTab = ({ surfaceId }: Partial<DeclaredSurfaceProps>): ReturnType<typeof React.createElement> => {
   const entries = useIndexEntries()
   const { documents, sources, error } = useNoteDocuments()
   const presets = useGraphPresets(GLOBAL_KEYS)
@@ -144,6 +140,8 @@ export const GlobalGraphTab = (): ReturnType<typeof React.createElement> => {
   const { config } = presets
 
   const data = useGraphProjection(entries, config.filters, documents, config.plugins, config.colorGroups, config.sourceColors, sources)
+  usePublishedView('main_workspace', surfaceId)
+  usePublishedInfo(data)
   const onOpen = React.useCallback(
     (path: string, newTab?: boolean) => api.workspace.openFile(path, undefined, { newTab }),
     []
@@ -158,12 +156,12 @@ export const GlobalGraphTab = (): ReturnType<typeof React.createElement> => {
 
   return (
     <div className="graphview-panel graphview-panel-tab">
-      <GraphTabHeader name={presets.active} />
       {error && <p role="alert" className="graphview-hint graphview-alert">{uiText('graph.plugins.failed')} {error}</p>}
       <div className="graphview-stage">
         <GraphCanvas
           data={data}
           config={config}
+          graphKey={presets.active}
           centerId={centerId}
           onOpen={onOpen}
           onCenter={onCenter}

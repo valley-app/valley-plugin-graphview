@@ -9,6 +9,8 @@ import { GLOBAL_KEYS, LOCAL_KEYS } from './settings'
 import { GraphLegend, usePins } from './GlobalGraph'
 import { uiText } from './localization'
 import type { CSSProperties } from 'react'
+import type { DeclaredSurfaceProps } from '@valley/plugin-sdk'
+import { usePublishedView } from './surfaces'
 import { LinkDirection } from './icons'
 import { localCenter, patchGraphSurface, useGraphSurface } from './surfaceState'
 
@@ -16,7 +18,8 @@ import { localCenter, patchGraphSurface, useGraphSurface } from './surfaceState'
  * Right-sidebar panel: the neighborhood of the active file, with its own
  * config + saved graphs persisted independently of the global graph.
  */
-export const LocalGraph = (): ReturnType<typeof React.createElement> => {
+export const LocalGraph = ({ surfaceId }: Partial<DeclaredSurfaceProps>): ReturnType<typeof React.createElement> => {
+  usePublishedView('right_sidebar', surfaceId)
   const entries = useIndexEntries()
   const { documents, sources } = useNoteDocuments()
   const currentPath = useActivePath()
@@ -77,6 +80,7 @@ export const LocalGraph = (): ReturnType<typeof React.createElement> => {
         <GraphCanvas
           data={data}
           config={config}
+          graphKey={presets.active}
           centerId={activePath}
           centerFit
           emptyText={edgeEnds(full).index.has(activePath) ? undefined : uiText('graph.local.notInGraph')}

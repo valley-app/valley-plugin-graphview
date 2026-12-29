@@ -1,5 +1,6 @@
 import { createIndexObserver, noteDocumentId, type NoteDocument, type NoteDocumentSource, type ValleyPluginApi } from '@valley/plugin-sdk'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
+import { isLifecycleRefusal } from './lifecycle'
 
 function createOwner(api: ValleyPluginApi, retired: Promise<void> | undefined, onDispose: (pending: Promise<void>) => void) {
   const index = createIndexObserver(api, { fields: ['title', 'kind', 'aliases', 'links', 'tags', 'ctimeMs', 'mtimeMs'] })
@@ -30,7 +31,7 @@ function createOwner(api: ValleyPluginApi, retired: Promise<void> | undefined, o
   const enqueueDocuments = (work: (epoch: number) => Promise<void>): void => {
     const accepted = documentEpoch
     documentQueue = documentQueue.then(async () => { if (current() && accepted === documentEpoch) await work(accepted) }).catch(error => {
-      if (current() && accepted === documentEpoch) publishDocuments({ ...documents, error: error instanceof Error ? error.message : String(error) })
+      if (current() && accepted === documentEpoch && !isLifecycleRefusal(error)) publishDocuments({ ...documents, error: error instanceof Error ? error.message : String(error) })
     })
   }
   const reloadDocuments = async (accepted: number): Promise<void> => {
@@ -129,7 +130,7 @@ function createOwner(api: ValleyPluginApi, retired: Promise<void> | undefined, o
       cleanups.clear()
       rejectWaiting(new Error('The graph index session is no longer active.'))
       disposal = Promise.allSettled([index.dispose(), retired, documentQueue]).then(results => {
-        const failed = results.find(result => result.status === 'rejected')
+        const failed = results.find(result => result.status === 'rejected' && !isLifecycleRefusal(result.reason))
         if (failed?.status === 'rejected') throw failed.reason
       })
       onDispose(disposal)
@@ -142,7 +143,7 @@ function createOwner(api: ValleyPluginApi, retired: Promise<void> | undefined, o
 
 export type GraphIndex = ReturnType<typeof createOwner>
 export function getGraphIndex(api: ValleyPluginApi): GraphIndex {
-  const holder = api.runtime.getOrCreate<{ current: GraphIndex | null; retiring?: Promise<void> }>('graphView.index', () => ({ current: null }))
+  const holder = api.runtime.getOrCreate<{ current: GraphIndex | null; retiring?: Promise<void> }>('index', () => ({ current: null }))
   if (!holder.current || holder.current.api !== api) {
     void holder.current?.dispose().catch(() => {})
     const owner = createOwner(api, holder.retiring, pending => {

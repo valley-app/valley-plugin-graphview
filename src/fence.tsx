@@ -15,9 +15,9 @@
  *
  * The canvas mounts lazily (viewport-visible) and clicking a node opens the file.
  */
-import codeBlockExamples from './codeBlockExamples.json'
 import { React, api } from './runtime'
 import type { FC } from 'react'
+import type { PluginCodeBlockViewProps } from '@valley/plugin-sdk'
 import { fenceInt, parseFenceParams } from '@valley/plugin-sdk/fenceParams'
 import { localSubgraph } from './topology'
 import { GraphCanvas } from './GraphCanvas'
@@ -26,19 +26,11 @@ import { useGraphProjection, useIndexEntries, useNoteDocuments } from './useGrap
 import { uiText } from './localization'
 import { getGraphIndex } from './indexOwner'
 
-const STYLE_ID = 'notes-graph-fence-styles'
-
-function ensureStyles(): void {
-  if (document.getElementById(STYLE_ID)) return
-  const style = document.createElement('style')
-  style.id = STYLE_ID
-  style.textContent = `
+const STYLES = `
 .graph-fence { position: relative; margin: 0.75em 0; border: 1px solid var(--border-light); border-radius: var(--radius); background: var(--container-color); overflow: hidden; }
 .graph-fence-inner { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; }
 .graph-fence-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-secondary); font-size: var(--small-font-size); }
 `
-  document.head.appendChild(style)
-}
 
 interface FenceProps { code: string; path: string | null }
 
@@ -118,18 +110,13 @@ const GraphFence: FC<FenceProps> = ({ code, path }) => {
   )
 }
 
-/** Register the ```graph``` fence; returns the unregister fn. */
-export function registerGraphFence(): () => void {
-  const off = api.markdown.registerCodeBlockRenderer('graph', (code, el, ctx) => {
-    ensureStyles()
-    el.classList.add('graph-fence')
-    const params = parseFenceParams(code)
-    const height = fenceInt(params, 'height', 800) ?? 280
-    el.style.height = `${height}px`
-    return api.ui.renderReact(el, <GraphFence code={code} path={ctx.path} />)
-  }, { examples: codeBlockExamples.graph })
-  return () => {
-    off()
-    document.getElementById(STYLE_ID)?.remove()
-  }
+/** The view `config.json` declares for the code block. Valley opens it with the note the block stands in. */
+export const FenceView: FC<Pick<PluginCodeBlockViewProps, 'code' | 'context'>> = ({ code, context }) => {
+  const { path } = (context ?? {}) as { path?: unknown }
+  return (
+    <div className="graph-fence" style={{ height: fenceInt(parseFenceParams(code), 'height', 800) ?? 280 }}>
+      <style>{STYLES}</style>
+      <GraphFence code={code} path={typeof path === 'string' && path ? path : null} />
+    </div>
+  )
 }

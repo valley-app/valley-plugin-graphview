@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { PLUGIN_SURFACE_V1, type PluginIndexPage } from '@valley/plugin-sdk'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import { register } from '../src/index'
 import { getGraphIndex } from '../src/indexOwner'
 import { useIndexEntries, useNoteDocuments } from '../src/useGraph'
@@ -30,13 +30,13 @@ function hold(mock: ReturnType<typeof createMockValleyApi>, offset: number) {
 }
 
 it('shares complete scoped pages between views, focus commands and surface restore', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'graphView', indexState: 'scoped' }, indexEntries: Array.from({ length: 129 }, (_, index) => entry(index)) })
+  const mock = createMockValleyApi({ indexEntries: Array.from({ length: 129 }, (_, index) => entry(index)) })
   const held = hold(mock, 128)
   cleanups.push(register(mock.api))
   const view = renderHook(() => [useIndexEntries(), useIndexEntries()])
   cleanups.push(view.unmount)
   await waitFor(() => expect(held.captured()).toBeDefined())
-  const focusing = mock.api.commands.execute('graphView:focus', { path: 'Grove/128.md' })
+  const focusing = mock.api.commands.execute('valley.graph-view:focus', { path: 'Grove/128.md' })
   const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
   const restoring = surface.restore!({ centerId: 'Grove/128.md' })
   const settled = vi.fn()
@@ -55,7 +55,7 @@ it('shares complete scoped pages between views, focus commands and surface resto
 })
 
 it('resynchronizes skipped index revisions without taking full renderer state', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'graphView', indexState: 'scoped' }, indexEntries: [entry(0)] })
+  const mock = createMockValleyApi({ indexEntries: [entry(0)] })
   const observe = mock.api.index.observe
   let skip = true
   vi.spyOn(mock.api.index, 'observe').mockImplementation((scope, listener) => observe(scope, change => { if (skip) { skip = false; return }; listener(change) }))
@@ -71,7 +71,7 @@ it('resynchronizes skipped index revisions without taking full renderer state', 
 })
 
 it('resolves fence targets by filename, title and alias from owned pages', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'graphView', indexState: 'scoped' }, indexEntries: [entry(0)] })
+  const mock = createMockValleyApi({ indexEntries: [entry(0)] })
   vi.spyOn(mock.api.workspace, 'resolveWikilink').mockImplementation(() => { throw new Error('Legacy index resolver is unavailable') })
   cleanups.push(register(mock.api))
   const owner = getGraphIndex(mock.api)
@@ -82,7 +82,7 @@ it('resolves fence targets by filename, title and alias from owned pages', async
 })
 
 it('joins held reads and releases once without publishing after realm revocation', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'graphView', indexState: 'scoped' }, indexEntries: [entry(0)] })
+  const mock = createMockValleyApi({ indexEntries: [entry(0)] })
   const held = hold(mock, 0)
   const dispose = register(mock.api)
   cleanups.push(dispose)
@@ -107,7 +107,7 @@ it('joins held reads and releases once without publishing after realm revocation
 })
 
 it('shares document paging between views and physically joins its accepted page on disposal', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'graphView', indexState: 'scoped' } })
+  const mock = createMockValleyApi()
   const dispose = register(mock.api)
   cleanups.push(dispose)
   let release!: () => void
@@ -129,7 +129,7 @@ it('shares document paging between views and physically joins its accepted page 
 })
 
 it('joins every accepted document refresh after a sibling read rejects', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'graphView', indexState: 'scoped' } })
+  const mock = createMockValleyApi()
   let changed!: Parameters<typeof mock.api.documents.onChanged>[0]
   vi.spyOn(mock.api.documents, 'onChanged').mockImplementation(listener => { changed = listener; return () => {} })
   const query = vi.spyOn(mock.api.documents, 'query')

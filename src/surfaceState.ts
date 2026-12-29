@@ -4,14 +4,17 @@ import type { GraphSection } from './GraphControls'
 
 // `followsPath` is the active file the right sidebar's own centre was chosen on: with another file active, the local graph centres on that file again.
 interface GraphView { centerId: string | null; followsPath: string | null; section: GraphSection | null; animationRun: number; search: string; focusId: string | null; focusRun: number }
-interface SurfaceState { views: Map<SlotId, GraphView>; listeners: Set<() => void> }
-function state(): SurfaceState { return api.runtime.getOrCreate('graphView.surfaces', () => ({ views: new Map(), listeners: new Set() })) }
+interface SurfaceState { views: Map<SlotId, GraphView>; listeners: Set<() => void>; held: boolean }
+function state(): SurfaceState { return api.runtime.getOrCreate('surfaces', () => ({ views: new Map(), listeners: new Set(), held: false })) }
 export function view(surface: SlotId): GraphView {
   let value = state().views.get(surface)
   if (!value) { value = { centerId: null, followsPath: null, section: surface === 'left_sidebar' ? 'graphs' : null, animationRun: 0, search: '', focusId: null, focusRun: 0 }; state().views.set(surface, value) }
   return value
 }
-export function notify(): void { state().listeners.forEach((listener) => listener()) }
+export function notify(): void {
+  const { held, listeners } = state()
+  if (!held) listeners.forEach((listener) => listener())
+}
 export function subscribe(listener: () => void): () => void {
   const listeners = state().listeners
   listeners.add(listener)
@@ -20,6 +23,16 @@ export function subscribe(listener: () => void): () => void {
 export function patchGraphSurface(surface: SlotId, patch: Partial<GraphView>): void {
   const followsPath = surface === 'right_sidebar' && patch.centerId && !('followsPath' in patch) ? { followsPath: activeFile() } : {}
   Object.assign(view(surface), patch, followsPath)
+  notify()
+}
+/** Changes a view together with the graph it shows, so nobody sees the new graph with the old centre. */
+export function placeGraphSurface(surface: SlotId, patch: Partial<GraphView>, show: () => void): void {
+  const current = state()
+  current.held = true
+  try {
+    show()
+    patchGraphSurface(surface, patch)
+  } finally { current.held = false }
   notify()
 }
 function activeFile(): string | null {

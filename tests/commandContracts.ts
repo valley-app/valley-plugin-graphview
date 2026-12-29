@@ -1,27 +1,46 @@
 import Ajv from 'ajv'
 import Ajv2020 from 'ajv/dist/2020'
 import config from '../config.json'
-import type { PluginCommandRegistration } from '@valley/plugin-sdk'
 
-const services = config.runtime.services as unknown as Array<{ method: string; metadata?: { command?: PluginCommandRegistration; commands?: PluginCommandRegistration[] } }>
-export const commandContracts = services.flatMap(service => (service.metadata?.commands ?? (service.metadata?.command ? [service.metadata.command] : [])).map(command => {
-  if (!command.inputSchema || !command.outputSchema) throw new Error(`Command ${command.id} must declare input and output schemas`)
-  const compile = (schema: Record<string, unknown>) => {
-    const Compiler = typeof schema.$schema === 'string' && schema.$schema.includes('draft-07') ? Ajv : Ajv2020
-    return new Compiler({ strict: false, strictSchema: true, allowUnionTypes: true, ownProperties: true, validateFormats: false }).compile(schema)
+export interface DeclaredCommand {
+  id: string
+  sideEffect: string
+  input?: { schema: Record<string, unknown>; cli?: { positional?: string[]; joined?: string; flags?: Record<string, string> } }
+  outputSchema?: Record<string, unknown>
+  run: { kind: string; handler?: string; route?: string }
+  revisionMethod?: string
+  textMethod?: string
+  noRevision?: string
+}
+
+/** A schema of `config.json` with every name written out, as Valley writes it when it reads the file. */
+export function written(schema: unknown): Record<string, unknown> {
+  const out = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(out)
+    if (!value || typeof value !== 'object') return value
+    const { $ref, ...own } = value as Record<string, unknown>
+    if (typeof $ref !== 'string') return Object.fromEntries(Object.entries(value).map(([key, member]) => [key, out(member)]))
+    const definition = (config.definitions as Record<string, unknown>)[$ref.replace('#/definitions/', '')]
+    if (!definition) throw new Error(`${$ref} names no definition`)
+    return { ...out(definition) as object, ...own }
   }
-  return { method: service.method, command, input: compile(command.inputSchema), output: compile(command.outputSchema) }
-}))
+  return out(schema) as Record<string, unknown>
+}
 
-export function assertCommandOutput(method: string, input: unknown, result: unknown): unknown {
-  const payload = input && typeof input === 'object' ? input as Record<string, unknown> : {}
-  const contract = commandContracts.find(entry => (entry.method === method || entry.command.id === method) && (!entry.command.request || Object.entries(entry.command.request.constants).every(([key, value]) => key === 'items' || JSON.stringify(payload[key]) === JSON.stringify(value))))
-  if (!contract) return result
-  let output = result
-  if (contract.command.result === 'driver') {
-    if (!result || typeof result !== 'object' || !('ok' in result) || !result.ok) return result
-    output = 'data' in result ? result.data : null
-  } else if (contract.command.result === 'command') output = result && typeof result === 'object' && 'value' in result ? result.value : undefined
-  if (!contract.output(output ?? null)) throw new Error(`Invalid ${contract.command.id} output: ${JSON.stringify(contract.output.errors)}`)
-  return result
+export const compile = (schema: unknown) => {
+  const full = written(schema)
+  const Compiler = typeof full.$schema === 'string' && full.$schema.includes('draft-07') ? Ajv : Ajv2020
+  return new Compiler({ strict: false, strictSchema: true, allowUnionTypes: true, ownProperties: true, validateFormats: false }).compile(full)
+}
+
+export const declaredCommands = config.ui.commands as unknown as DeclaredCommand[]
+export const commandContracts = declaredCommands.filter((command) => command.run.kind !== 'route').map((command) => {
+  if (!command.outputSchema) throw new Error(`Command ${command.id} must declare its result`)
+  return { command, input: compile(command.input?.schema ?? { type: 'object' }), output: compile(command.outputSchema) }
+})
+
+/** Holds what a command answered to its declared result. */
+export function commandOutput(id: string, value: unknown): void {
+  const contract = commandContracts.find((entry) => entry.command.id === id)
+  if (contract && !contract.output(value ?? null)) throw new Error(`Invalid ${id} output: ${JSON.stringify(contract.output.errors)}`)
 }

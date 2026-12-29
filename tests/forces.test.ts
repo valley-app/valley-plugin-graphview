@@ -22,7 +22,7 @@ let kernel: LayoutKernel
 
 /** A mock API whose frame `api.wasm` serves the committed layout module, with the kernel already instantiated. */
 async function graphApi(): Promise<ReturnType<typeof createMockValleyApi>> {
-  const mock = createMockValleyApi({ manifest: { id: 'graphView' }, wasm: { modules: [layoutModule] } })
+  const mock = createMockValleyApi({ wasm: { modules: [layoutModule] } })
   await layoutKernelFor(mock.api).pending
   return mock
 }
@@ -150,9 +150,59 @@ function cameraHarness(data: GraphData) {
     },
     settle() { for (let i = 0; frames.size && i < 500; i++) this.step() },
     resize(nextWidth: number) { act(() => { width = nextWidth; resize() }) },
-    rerender() { mounted.rerender(React.createElement(GraphCanvas, { ...props, data: { nodes: data.nodes.map(n => ({ ...n, color: '#456' })), edges: [...data.edges] } })) }
+    rerender() { mounted.rerender(React.createElement(GraphCanvas, { ...props, data: { nodes: data.nodes.map(n => ({ ...n, color: '#456' })), edges: [...data.edges] } })) },
+    /** Another saved graph, or the same one with other nodes. */
+    show(graphKey: string, nodes: GraphNode[]) { mounted.rerender(React.createElement(GraphCanvas, { ...props, graphKey, pins: Object.fromEntries(nodes.map(n => [n.id, { x: n.x, y: n.y }])), data: { nodes, edges: [] } })) },
+    /** How many nodes are on the canvas (one beyond its edge is not drawn), and the middle of them. */
+    framed() {
+      const xs = [...new Set(arc.mock.calls.map(([x]) => x as number))]
+      return { nodes: xs.length, middle: Math.round((Math.min(...xs) + Math.max(...xs)) / 2) }
+    }
   }
 }
+
+// README-GRAPHVIEW-1
+describe('the frame around the graph', () => {
+  const pair = (left: string, right: string, x: number) => [node(left, x, 0), node(right, x + 400, 0)].map((n) => ({ ...n, pinned: true }))
+  const wheel = (canvas: HTMLElement): void => { fireEvent.wheel(canvas, { clientX: 100, clientY: 100, deltaY: 300 }) }
+
+  it('is set anew for another saved graph, and stays while the shown graph changes', () => {
+    const view = cameraHarness({ nodes: pair('Fern', 'Moss', 0), edges: [] })
+    view.show('Habitats', pair('Fern', 'Moss', 0))
+    view.settle()
+    expect(view.framed()).toEqual({ nodes: 2, middle: 400 })
+    view.show('Habitats', [...pair('Fern', 'Moss', 0), { ...node('Reed', 9000, 0), pinned: true }])
+    view.settle()
+    expect(view.framed()).toEqual({ nodes: 2, middle: 400 })
+    wheel(view.canvas)
+    view.settle()
+    const zoomed = view.framed()
+    expect(zoomed.middle).not.toBe(400)
+    view.show('Moss habitats', [...pair('Fern', 'Moss', 0), { ...node('Reed', 9000, 0), pinned: true }])
+    view.settle()
+    expect(view.framed()).toEqual(zoomed)
+    view.show('Wetlands', pair('Reed', 'Heron', 9000))
+    view.settle()
+    expect(view.framed()).toEqual({ nodes: 2, middle: 400 })
+  })
+
+  it('follows the size of its panel until the person moves or zooms the graph', () => {
+    const view = cameraHarness({ nodes: pair('Fern', 'Moss', 0), edges: [] })
+    view.settle()
+    for (const width of [300, 1400]) {
+      view.resize(width)
+      view.settle()
+      expect(view.framed()).toEqual({ nodes: 2, middle: width / 2 })
+    }
+    wheel(view.canvas)
+    view.settle()
+    const { nodes, middle } = view.framed()
+    view.resize(1500)
+    view.settle()
+    expect(nodes).toBe(2)
+    expect(view.framed()).toEqual({ nodes, middle: middle + 50 })
+  })
+})
 
 describe('smooth graph camera', () => {
   it('coalesces resize notifications outside observer delivery and cancels queued geometry after unmount', () => {
@@ -476,7 +526,7 @@ describe('layout kernel in the canvas', () => {
   })
 
   it('keeps the graph still and shows a localized alert when the layout module cannot load', async () => {
-    const broken = createMockValleyApi({ manifest: { id: 'graphView' } })
+    const broken = createMockValleyApi()
     await expect(layoutKernelFor(broken.api).pending).rejects.toThrow()
     const data: GraphData = { nodes: [node('a', -100, 0), node('b', 100, 0)], edges: [{ source: 'a', target: 'b' }] }
     const view = frameHarness(broken, data)

@@ -8,7 +8,7 @@ import { getGraphIndex } from './indexOwner'
 import { runtimePaletteSnapshot, subscribeRuntimePalette } from '@valley/plugin-sdk/palette'
 
 /** The realm models of this window, shared by every graph in it. */
-export const sharedRealms = (): RealmPool => api.runtime.getOrCreate('graphView.realms', createRealmPool)
+export const sharedRealms = (): RealmPool => api.runtime.getOrCreate('realms', createRealmPool)
 
 export function useGraphProjection(...inputs: Parameters<ReturnType<typeof createGraphProjection>['update']>): GraphData {
   const palette = React.useSyncExternalStore(subscribeRuntimePalette, runtimePaletteSnapshot, runtimePaletteSnapshot)

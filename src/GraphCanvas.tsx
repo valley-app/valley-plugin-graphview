@@ -28,6 +28,8 @@ interface CameraAnim {
 interface Props {
   data: GraphData
   config: GraphConfig
+  /** The saved graph shown; another one is framed anew. */
+  graphKey?: string
   /** Node id to emphasise (the active file in a local graph). */
   centerId?: string | null
   onOpen: (path: string, newTab?: boolean) => void
@@ -82,6 +84,7 @@ export const graphForcesChanged = (previous: ForceState, next: ForceState): bool
 export const GraphCanvas = ({
   data,
   config,
+  graphKey,
   centerId,
   onOpen,
   onCenter,
@@ -150,7 +153,10 @@ export const GraphCanvas = ({
   const intersectingRef = React.useRef(typeof IntersectionObserver === 'undefined')
   const pausedAtRef = React.useRef<number | null>(null)
   const pendingFitRef = React.useRef(true)
+  /** The camera still frames the graph: nobody panned, zoomed or stepped to a match since. */
+  const framedRef = React.useRef(true)
   const prevCenterRef = React.useRef<string | null | undefined>(centerId)
+  const prevGraphRef = React.useRef(graphKey)
   const configRef = React.useRef(config)
   configRef.current = config
   const pinsRef = React.useRef<GraphPins>(pins ?? {})
@@ -217,6 +223,7 @@ export const GraphCanvas = ({
     const { scale: toScale, x: toX, y: toY } = target
     const cam = cameraRef.current
     zoomTargetRef.current = null
+    framedRef.current = true
     if (!animate) {
       cam.scale += (toScale - cam.scale) * blend
       cam.x += (toX - cam.x) * blend
@@ -418,23 +425,24 @@ export const GraphCanvas = ({
     }
     dataRef.current = data
     applyPins()
-    // Refit on first load and whenever a local graph recenters on another file.
-    if (!hadNodes || prevCenterRef.current !== centerId) {
+    const topologyChanged = graphTopologyChanged(topoRef.current, data)
+    topoRef.current = data
+    // Refit on first load, for another saved graph (a renamed one shows the same nodes) and whenever a graph recenters on another file.
+    if (!hadNodes || prevCenterRef.current !== centerId || (prevGraphRef.current !== graphKey && topologyChanged)) {
       pendingFitRef.current = true
     }
     prevCenterRef.current = centerId
+    prevGraphRef.current = graphKey
     if (hoverRef.current.id && !data.nodes.some((n) => n.id === hoverRef.current.id)) {
       hoverRef.current.id = null
       neighborsRef.current = new Set()
     }
-    const topologyChanged = graphTopologyChanged(topoRef.current, data)
-    topoRef.current = data
     if (topologyChanged) {
       kick()
     } else {
       ensureRunning()
     }
-  }, [data, centerId, kick, ensureRunning, applyPins])
+  }, [data, centerId, graphKey, kick, ensureRunning, applyPins])
 
   const previousAnimationRunRef = React.useRef(animationRun)
   React.useEffect(() => {
@@ -466,6 +474,7 @@ export const GraphCanvas = ({
     const cam = cameraRef.current
     const toScale = clamp(Math.max(cam.scale, 1.4), MIN_SCALE, MAX_SCALE)
     pendingFitRef.current = false
+    framedRef.current = false
     zoomTargetRef.current = null
     camAnimRef.current = {
       fromX: cam.x,
@@ -505,7 +514,8 @@ export const GraphCanvas = ({
     const wrap = wrapRef.current
     const canvas = canvasRef.current
     if (!wrap || !canvas) return
-    const view = canvas.ownerDocument.defaultView as Window & typeof globalThis
+    const view = canvas.ownerDocument.defaultView as (Window & typeof globalThis) | null
+    if (!view) return
     let released = false
     let pendingResize: number | null = null
     const apply = (): void => {
@@ -524,7 +534,9 @@ export const GraphCanvas = ({
       canvas.style.width = `${rect.width}px`
       canvas.style.height = `${rect.height}px`
       const cam = cameraRef.current
-      if (previous.w > 0 && previous.h > 0) {
+      if (previous.w > 0 && previous.h > 0 && framedRef.current && dataRef.current.nodes.length > 0) {
+        fitView(false)
+      } else if (previous.w > 0 && previous.h > 0) {
         const dx = (rect.width - previous.w) / 2
         const dy = (rect.height - previous.h) / 2
         cam.x += dx
@@ -553,7 +565,7 @@ export const GraphCanvas = ({
     }
     const offOwner = owner.onDispose(cleanup)
     return () => { offOwner(); cleanup() }
-  }, [owner, ensureRunning])
+  }, [owner, ensureRunning, fitView])
 
   React.useEffect(() => {
     const wrap = wrapRef.current
@@ -670,6 +682,7 @@ export const GraphCanvas = ({
         alphaRef.current = Math.max(alphaRef.current, 0.3)
         ensureRunning()
       } else {
+        framedRef.current = false
         cam.x += dx
         cam.y += dy
         ensureRunning()
@@ -773,6 +786,7 @@ export const GraphCanvas = ({
       const px = e.clientX - rect.left
       const py = e.clientY - rect.top
       pendingFitRef.current = false
+      framedRef.current = false
       const cam = zoomTargetRef.current ?? cameraRef.current
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1
       const delta = clamp(e.deltaY * unit, -500, 500)

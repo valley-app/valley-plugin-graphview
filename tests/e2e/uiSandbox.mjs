@@ -23,7 +23,6 @@ export default async function () {
     hostSetup: 'api.wasm ??= { list: () => [] };',
     entry: `
       import { initRuntime } from ${JSON.stringify(path.join(root, 'src/runtime.ts'))};
-      import { GraphTabHeader } from ${JSON.stringify(path.join(root, 'src/GlobalGraph.tsx'))};
       import { GraphSearchInput } from ${JSON.stringify(path.join(root, 'src/GraphSearch.tsx'))};
       import { GraphNameBar } from ${JSON.stringify(path.join(root, 'src/PresetBar.tsx'))};
       import { GraphCanvas } from ${JSON.stringify(path.join(root, 'src/GraphCanvas.tsx'))};
@@ -51,7 +50,7 @@ export default async function () {
         initRuntime(api);const R=api.React;const dispose=injectStyles();
         const data=buildGraph([{relPath:'Meadow.md',title:'Meadow',kind:'note',links:['orchid'],tags:[]},{relPath:'Orchid.md',title:'Orchid',kind:'note',links:['meadow'],tags:[]}],DEFAULT_CONFIG.filters);
         function Graph(){const ref=R.useRef(null);R.useLayoutEffect(()=>{const context=ref.current.ownerDocument.defaultView.CanvasRenderingContext2D.prototype;const clear=context.clearRect;const fill=context.fill;context.fill=function(...args){if(this.canvas.closest('#graph-root'))this.canvas.dataset.fillColors=JSON.stringify([...new Set([...JSON.parse(this.canvas.dataset.fillColors||'[]'),this.fillStyle])]);return fill.apply(this,args)};context.clearRect=function(...args){this.canvas.dataset.drawCount=String(Number(this.canvas.dataset.drawCount||0)+1);return clear.apply(this,args)};return()=>{context.clearRect=clear;context.fill=fill}},[]);return R.createElement('div',{id:'graph-root',ref,style:{width:'600px',height:'250px',position:'relative','--accent-color':'#3366ff',display:'flex',flexDirection:'column'}},R.createElement(GraphCanvas,{data,config:DEFAULT_CONFIG,focusId:'Meadow.md',focusRun:1,onOpen(){}}))}
-        function Chrome(){const [value,onChange]=R.useState('');const presets={active:'Meadow',saved:[],config:DEFAULT_CONFIG};return R.createElement('div',{id:'graph-chrome',style:{width:800}},R.createElement(GraphTabHeader),R.createElement(GraphSearchInput,{find:{value,onChange,count:0,index:-1,onStep(){}}}),R.createElement('div',{id:'graph-sidebar',style:{width:280}},R.createElement(GraphNameBar,{presets})))}
+        function Chrome(){const [value,onChange]=R.useState('');const presets={active:'Meadow',saved:[],config:DEFAULT_CONFIG};return R.createElement('div',{id:'graph-chrome',style:{width:800}},R.createElement(GraphSearchInput,{find:{value,onChange,count:0,index:-1,onStep(){}}}),R.createElement('div',{id:'graph-sidebar',style:{width:280}},R.createElement(GraphNameBar,{presets})))}
         function Bench(){
           const [graph,setGraph]=R.useState(null);const ref=R.useRef(null);
           R.useEffect(()=>{
@@ -100,7 +99,7 @@ export default async function () {
         if(chromeFrame)break;await wait(20)
       }
       if(!chromeFrame)throw Error('Graph header did not mount');
-      report.graphChrome=await chromeFrame.executeJavaScript('(()=>{const selectors=[".graphview-topbar",".graphview-searchbar",".graphview-namebar"];return {bars:selectors.map(selector=>{const element=document.querySelector(selector),style=getComputedStyle(element);return {height:element.getBoundingClientRect().height,border:style.borderBottomWidth}}),title:document.querySelector(".graphview-topbar").textContent,searchWidth:document.querySelector(".graphview-find").getBoundingClientRect().width,searchRight:document.querySelector(".graphview-searchbar").getBoundingClientRect().right-document.querySelector(".graphview-find").getBoundingClientRect().right}})()');
+      report.graphChrome=await chromeFrame.executeJavaScript('(()=>{const selectors=[".graphview-searchbar",".graphview-namebar"];return {bars:selectors.map(selector=>{const element=document.querySelector(selector),style=getComputedStyle(element);return {height:element.getBoundingClientRect().height,border:style.borderBottomWidth}}),searchWidth:document.querySelector(".graphview-find").getBoundingClientRect().width,searchRight:document.querySelector(".graphview-searchbar").getBoundingClientRect().right-document.querySelector(".graphview-find").getBoundingClientRect().right}})()');
       await chromeFrame.executeJavaScript('document.querySelector("#graph-chrome").style.width="280px";undefined');
       report.graphChromeNarrow=await chromeFrame.executeJavaScript('(()=>{const row=document.querySelector(".graphview-searchbar").getBoundingClientRect(),field=document.querySelector(".graphview-find").getBoundingClientRect();return {height:row.height,width:field.width,fits:field.left>=row.left&&field.right<=row.right}})()');
       let graphFrame;
@@ -139,8 +138,7 @@ export default async function () {
       }
     `,
     verify(result) {
-      assert.deepEqual(result.graphChrome.bars, Array.from({length:3},()=>({height:38,border:'1px'})), 'Graph header, search and sidebar bars must be 37px plus their 1px separator');
-      assert.equal(result.graphChrome.title, 'Default graph');
+      assert.deepEqual(result.graphChrome.bars, Array.from({length:2},()=>({height:38,border:'1px'})), 'Graph search and sidebar bars must be 37px plus their 1px separator');
       assert(result.graphChrome.searchWidth > 760);
       assert(result.graphChrome.searchRight >= 0 && result.graphChrome.searchRight <= 12, 'Search stays against the right inset');
       assert.deepEqual(result.graphChromeNarrow, {height:38,width:270,fits:true});
