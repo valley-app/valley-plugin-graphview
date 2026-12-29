@@ -1,6 +1,6 @@
 {
-  "apiVersion": 5,
-  "id": "graphView",
+  "apiVersion": 6,
+  "id": "valley.graph-view",
   "name": "Graph View",
   "version": "2.3.6",
   "description": "Knowledge graph of the realm with filters, color groups, saved graphs, and a per-file local graph.",
@@ -13,5 +13,10 @@
   "license": "MIT",
   "minAppVersion": "1.0.0",
   "isDesktopOnly": true,
-  "enabled": true
+  "enabled": true,
+  "publisher": "valley",
+  "replaces": [
+    "graphView"
+  ],
+  "sdk": "^9.3.0"
 }

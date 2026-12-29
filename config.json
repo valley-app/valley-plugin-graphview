@@ -2,13 +2,7 @@
   "icon": "icon.svg",
   "main": "runtime/index.js",
   "assets": "runtime/assets",
-  "indexState": "scoped",
   "noteDocumentAccess": "metadata",
-  "uiSlots": {
-    "left_sidebar": "graphView.global",
-    "right_sidebar": "graphView.local",
-    "main_workspace": "graphView.globalTab"
-  },
   "slotDefaults": {
     "left_sidebar": {
       "order": 90
@@ -17,28 +11,6 @@
       "order": 50
     }
   },
-  "provides": [
-    {
-      "id": "workspace.surface",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "metadataPanel.segment",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.details",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.bookmark",
-      "kind": "service",
-      "version": "1.0.0"
-    }
-  ],
   "workspaceActions": {
     "open-graph": "open"
   },
@@ -57,286 +29,6 @@
     "fr": "runtime/locales/fr.json",
     "zh-CN": "runtime/locales/zh-CN.json"
   },
-  "runtime": {
-    "ui": "runtime/index.js",
-    "backend": "runtime/backend.js",
-    "services": [
-      {
-        "id": "command.sources",
-        "version": "1.0.0",
-        "method": "command.sourcePlugins",
-        "operation": true,
-        "request": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "sources",
-            "description": "List enabled plugin sources contributing graph nodes",
-            "effect": "read",
-            "inputSchema": {
-              "type": "object",
-              "properties": {},
-              "required": [],
-              "additionalProperties": false
-            },
-            "outputSchema": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "version": {
-                    "type": "string"
-                  },
-                  "author": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "nodeTypes": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "linksSourceFiles": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "version",
-                  "author",
-                  "nodeTypes",
-                  "linksSourceFiles"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        }
-      },
-      {
-        "id": "workflow.provider",
-        "version": "1.0.0",
-        "method": "workflow.execute",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "workflow": {
-            "providerId": "graphView",
-            "providerVersion": "1.0.0",
-            "nodes": [
-              {
-                "id": "sources",
-                "type": "action",
-                "version": "1.0.0",
-                "displayName": "List enabled plugin sources contributing graph nodes",
-                "description": "List enabled plugin sources contributing graph nodes. Uses the owning plugin backend and its existing grants and revision checks.",
-                "effect": "read",
-                "idempotent": true,
-                "executionMode": "item",
-                "inputs": [
-                  {
-                    "id": "input",
-                    "label": "Input",
-                    "dataType": "json",
-                    "schema": {
-                      "type": "object"
-                    }
-                  }
-                ],
-                "outputs": [
-                  {
-                    "id": "output",
-                    "label": "Result",
-                    "dataType": "json",
-                    "schema": {
-                      "type": "object",
-                      "properties": {
-                        "value": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "version": {
-                                "type": "string"
-                              },
-                              "author": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              "nodeTypes": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              "linksSourceFiles": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name",
-                              "version",
-                              "author",
-                              "nodeTypes",
-                              "linksSourceFiles"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "value"
-                      ],
-                      "additionalProperties": false,
-                      "$schema": "http://json-schema.org/draft-07/schema#"
-                    },
-                    "collection": {
-                      "selector": "$.value"
-                    }
-                  }
-                ],
-                "parameterSchema": {
-                  "type": "object",
-                  "properties": {},
-                  "required": [],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
-                },
-                "inputSchema": {
-                  "type": "object"
-                },
-                "outputSchema": {
-                  "type": "object",
-                  "properties": {
-                    "value": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string"
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "version": {
-                            "type": "string"
-                          },
-                          "author": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "nodeTypes": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "linksSourceFiles": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "version",
-                          "author",
-                          "nodeTypes",
-                          "linksSourceFiles"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "value"
-                  ],
-                  "additionalProperties": false,
-                  "$schema": "http://json-schema.org/draft-07/schema#"
-                },
-                "readiness": {
-                  "state": "Available"
-                }
-              }
-            ]
-          }
-        }
-      },
-      {
-        "id": "workflow.catalog",
-        "version": "1.0.0",
-        "method": "workflow.catalog",
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "operation": true
-      }
-    ],
-    "largeDataOperations": [
-      "workflow.execute"
-    ],
-    "wasm": [
-      {
-        "id": "layout",
-        "path": "runtime/assets/layout.wasm",
-        "sha256": "d7c62c79a370e1ad91f8feab9ee394312237493855911431058f0eaf77d327b3",
-        "target": "ui",
-        "memoryPagesMax": 512,
-        "exports": [
-          "layout_create",
-          "layout_select",
-          "layout_destroy",
-          "layout_resize",
-          "layout_x",
-          "layout_y",
-          "layout_vx",
-          "layout_vy",
-          "layout_pinned",
-          "layout_offsets",
-          "layout_targets",
-          "layout_forces",
-          "layout_seed",
-          "layout_tick"
-        ]
-      }
-    ]
-  },
-  "settingsView": "graphView.settings",
   "settingsSchema": {
     "fields": [
       {
@@ -1096,6 +788,1556 @@
     ]
   },
   "permissions": {
-    "largeData": true
+    "largeData": true,
+    "realm": {
+      "read": "none",
+      "write": "none",
+      "index": false
+    }
+  },
+  "uiSlots": {
+    "left_sidebar": {
+      "kind": "frame",
+      "view": "valley.graph-view/global"
+    },
+    "right_sidebar": {
+      "kind": "frame",
+      "view": "valley.graph-view/local"
+    },
+    "main_workspace": {
+      "kind": "frame",
+      "view": "valley.graph-view/globalTab"
+    }
+  },
+  "settingsView": "valley.graph-view/settings",
+  "runtime": {
+    "ui": "runtime/index.js",
+    "backend": "runtime/backend.js",
+    "services": [
+      {
+        "id": "workflow.provider",
+        "version": "1.0.0",
+        "method": "workflow.execute",
+        "operation": true,
+        "request": {
+          "type": "unknown"
+        },
+        "response": {
+          "type": "unknown"
+        },
+        "metadata": {
+          "workflow": {
+            "providerId": "valley.graph-view",
+            "providerVersion": "1.0.0",
+            "nodes": [
+              {
+                "id": "sources",
+                "type": "action",
+                "version": "1.0.0",
+                "displayName": "List enabled plugin sources contributing graph nodes",
+                "description": "List enabled plugin sources contributing graph nodes. Uses the owning plugin backend and its existing grants and revision checks.",
+                "effect": "read",
+                "idempotent": true,
+                "executionMode": "item",
+                "inputs": [
+                  {
+                    "id": "input",
+                    "label": "Input",
+                    "dataType": "json",
+                    "schema": {
+                      "type": "object"
+                    }
+                  }
+                ],
+                "outputs": [
+                  {
+                    "id": "output",
+                    "label": "Result",
+                    "dataType": "json",
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "string"
+                              },
+                              "author": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "nodeTypes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "linksSourceFiles": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "version",
+                              "author",
+                              "nodeTypes",
+                              "linksSourceFiles"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "value"
+                      ],
+                      "additionalProperties": false,
+                      "$schema": "http://json-schema.org/draft-07/schema#"
+                    },
+                    "collection": {
+                      "selector": "$.value"
+                    }
+                  }
+                ],
+                "parameterSchema": {
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false,
+                  "$schema": "http://json-schema.org/draft-07/schema#"
+                },
+                "inputSchema": {
+                  "type": "object"
+                },
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "nodeTypes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "linksSourceFiles": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "version",
+                          "author",
+                          "nodeTypes",
+                          "linksSourceFiles"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false,
+                  "$schema": "http://json-schema.org/draft-07/schema#"
+                },
+                "readiness": {
+                  "state": "Available"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "workflow.catalog",
+        "version": "1.0.0",
+        "method": "workflow.catalog",
+        "request": {
+          "type": "unknown"
+        },
+        "response": {
+          "type": "unknown"
+        },
+        "operation": true
+      }
+    ],
+    "largeDataOperations": [
+      "workflow.execute"
+    ],
+    "wasm": [
+      {
+        "id": "layout",
+        "path": "runtime/assets/layout.wasm",
+        "sha256": "d7c62c79a370e1ad91f8feab9ee394312237493855911431058f0eaf77d327b3",
+        "target": "ui",
+        "memoryPagesMax": 512,
+        "exports": [
+          "layout_create",
+          "layout_select",
+          "layout_destroy",
+          "layout_resize",
+          "layout_x",
+          "layout_y",
+          "layout_vx",
+          "layout_vy",
+          "layout_pinned",
+          "layout_offsets",
+          "layout_targets",
+          "layout_forces",
+          "layout_seed",
+          "layout_tick"
+        ]
+      }
+    ]
+  },
+  "provides": [
+    {
+      "id": "workspace.surface",
+      "kind": "extension",
+      "version": "1.0.0",
+      "whileOpen": true
+    }
+  ],
+  "ui": {
+    "views": {
+      "global": {
+        "export": "GlobalView"
+      },
+      "local": {
+        "export": "LocalView"
+      },
+      "globalTab": {
+        "export": "GlobalTabView"
+      },
+      "settings": {
+        "export": "SettingsView"
+      },
+      "fence": {
+        "export": "FenceView"
+      },
+      "info": {
+        "export": "InfoView"
+      },
+      "properties": {
+        "export": "PropertiesView"
+      }
+    },
+    "routes": {
+      "global": {
+        "view": "valley.graph-view/global",
+        "slot": "left_sidebar"
+      },
+      "local": {
+        "view": "valley.graph-view/local",
+        "slot": "right_sidebar"
+      },
+      "globalTab": {
+        "view": "valley.graph-view/globalTab",
+        "slot": "main_workspace"
+      }
+    },
+    "commands": [
+      {
+        "id": "open",
+        "label": "Graph: open",
+        "labelKey": "auto.294209f3ac65",
+        "paletteSafe": true,
+        "sideEffect": "execute",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "newTab": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "opened": {
+              "const": true
+            }
+          },
+          "required": [
+            "opened"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "openCommand"
+        },
+        "menu": false,
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "openRevision",
+        "textMethod": "openText"
+      },
+      {
+        "id": "open-local",
+        "label": "Open local graph view",
+        "labelKey": "surface.openLocal",
+        "paletteSafe": true,
+        "sideEffect": "execute",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "opened": {
+              "const": true
+            }
+          },
+          "required": [
+            "opened"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "openLocalCommand"
+        },
+        "menu": {
+          "group": "view",
+          "order": 10,
+          "label": "Open Local Graph",
+          "labelKey": "menu.openLocal"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "openLocalRevision"
+      },
+      {
+        "id": "search",
+        "label": "Graph: filter by query",
+        "labelKey": "auto.aa75a777b344",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "maxLength": 65536
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        },
+        "usage": "graphView search <query>  (supports tag:/path: operators, - negates)",
+        "run": {
+          "kind": "view",
+          "handler": "searchCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "searchRevision",
+        "textMethod": "searchText"
+      },
+      {
+        "id": "focus",
+        "label": "Graph: focus a file",
+        "labelKey": "auto.9787b2e2d912",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 65536
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "usage": "graphView focus <realm-relative path>",
+        "run": {
+          "kind": "view",
+          "handler": "focusCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "focusRevision",
+        "textMethod": "focusText"
+      },
+      {
+        "id": "inspect",
+        "label": "Graph: Inspect configuration and saved graphs",
+        "labelKey": "surface.inspect",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "local": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "config": {
+              "type": "object",
+              "properties": {
+                "plugins": {
+                  "type": "object",
+                  "propertyNames": {
+                    "maxLength": 256
+                  },
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "maxProperties": 1000
+                },
+                "sourceColors": {
+                  "type": "object",
+                  "properties": {
+                    "tags": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "attachments": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "orphans": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "plugins": {
+                      "type": "object",
+                      "propertyNames": {
+                        "maxLength": 256
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "maxProperties": 1000
+                    }
+                  },
+                  "required": [
+                    "tags",
+                    "attachments",
+                    "orphans",
+                    "plugins"
+                  ],
+                  "additionalProperties": false
+                },
+                "filters": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "query": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "exclude": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "query",
+                          "exclude"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "maxItems": 1000
+                    },
+                    "showTags": {
+                      "type": "boolean"
+                    },
+                    "showAttachments": {
+                      "type": "boolean"
+                    },
+                    "showOrphans": {
+                      "type": "boolean"
+                    },
+                    "existingOnly": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "base",
+                    "rules",
+                    "showTags",
+                    "showAttachments",
+                    "showOrphans",
+                    "existingOnly"
+                  ],
+                  "additionalProperties": false
+                },
+                "colorGroups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "query": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "color": {
+                        "type": "string",
+                        "maxLength": 65536
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "query",
+                      "color"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 1000
+                },
+                "display": {
+                  "type": "object",
+                  "properties": {
+                    "showArrows": {
+                      "type": "boolean"
+                    },
+                    "nodeSize": {
+                      "type": "number"
+                    },
+                    "linkThickness": {
+                      "type": "number"
+                    },
+                    "textFade": {
+                      "type": "number"
+                    },
+                    "showLegend": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "showArrows",
+                    "nodeSize",
+                    "linkThickness",
+                    "textFade",
+                    "showLegend"
+                  ],
+                  "additionalProperties": false
+                },
+                "forces": {
+                  "type": "object",
+                  "properties": {
+                    "center": {
+                      "type": "number"
+                    },
+                    "repel": {
+                      "type": "number"
+                    },
+                    "link": {
+                      "type": "number"
+                    },
+                    "linkDistance": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "center",
+                    "repel",
+                    "link",
+                    "linkDistance"
+                  ],
+                  "additionalProperties": false
+                },
+                "localDepth": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "plugins",
+                "sourceColors",
+                "filters",
+                "colorGroups",
+                "display",
+                "forces",
+                "localDepth"
+              ],
+              "additionalProperties": false
+            },
+            "saved": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "plugins": {
+                    "type": "object",
+                    "propertyNames": {
+                      "maxLength": 256
+                    },
+                    "additionalProperties": {
+                      "type": "boolean"
+                    },
+                    "maxProperties": 1000
+                  },
+                  "sourceColors": {
+                    "type": "object",
+                    "properties": {
+                      "tags": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "attachments": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "orphans": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "plugins": {
+                        "type": "object",
+                        "propertyNames": {
+                          "maxLength": 256
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "maxProperties": 1000
+                      }
+                    },
+                    "required": [
+                      "tags",
+                      "attachments",
+                      "orphans",
+                      "plugins"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "filters": {
+                    "type": "object",
+                    "properties": {
+                      "base": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "rules": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "maxLength": 65536
+                            },
+                            "query": {
+                              "type": "string",
+                              "maxLength": 65536
+                            },
+                            "exclude": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "query",
+                            "exclude"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 1000
+                      },
+                      "showTags": {
+                        "type": "boolean"
+                      },
+                      "showAttachments": {
+                        "type": "boolean"
+                      },
+                      "showOrphans": {
+                        "type": "boolean"
+                      },
+                      "existingOnly": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "base",
+                      "rules",
+                      "showTags",
+                      "showAttachments",
+                      "showOrphans",
+                      "existingOnly"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "colorGroups": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "query": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "color": {
+                          "type": "string",
+                          "maxLength": 65536
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "query",
+                        "color"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 1000
+                  },
+                  "display": {
+                    "type": "object",
+                    "properties": {
+                      "showArrows": {
+                        "type": "boolean"
+                      },
+                      "nodeSize": {
+                        "type": "number"
+                      },
+                      "linkThickness": {
+                        "type": "number"
+                      },
+                      "textFade": {
+                        "type": "number"
+                      },
+                      "showLegend": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "showArrows",
+                      "nodeSize",
+                      "linkThickness",
+                      "textFade",
+                      "showLegend"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "forces": {
+                    "type": "object",
+                    "properties": {
+                      "center": {
+                        "type": "number"
+                      },
+                      "repel": {
+                        "type": "number"
+                      },
+                      "link": {
+                        "type": "number"
+                      },
+                      "linkDistance": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "center",
+                      "repel",
+                      "link",
+                      "linkDistance"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "localDepth": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 65536
+                  }
+                },
+                "required": [
+                  "plugins",
+                  "sourceColors",
+                  "filters",
+                  "colorGroups",
+                  "display",
+                  "forces",
+                  "localDepth",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 1000
+            },
+            "active": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "defaultConfig": {
+              "type": "object",
+              "properties": {
+                "plugins": {
+                  "type": "object",
+                  "propertyNames": {
+                    "maxLength": 256
+                  },
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "maxProperties": 1000
+                },
+                "sourceColors": {
+                  "type": "object",
+                  "properties": {
+                    "tags": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "attachments": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "orphans": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "plugins": {
+                      "type": "object",
+                      "propertyNames": {
+                        "maxLength": 256
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "maxProperties": 1000
+                    }
+                  },
+                  "required": [
+                    "tags",
+                    "attachments",
+                    "orphans",
+                    "plugins"
+                  ],
+                  "additionalProperties": false
+                },
+                "filters": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "query": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "exclude": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "query",
+                          "exclude"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "maxItems": 1000
+                    },
+                    "showTags": {
+                      "type": "boolean"
+                    },
+                    "showAttachments": {
+                      "type": "boolean"
+                    },
+                    "showOrphans": {
+                      "type": "boolean"
+                    },
+                    "existingOnly": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "base",
+                    "rules",
+                    "showTags",
+                    "showAttachments",
+                    "showOrphans",
+                    "existingOnly"
+                  ],
+                  "additionalProperties": false
+                },
+                "colorGroups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "query": {
+                        "type": "string",
+                        "maxLength": 65536
+                      },
+                      "color": {
+                        "type": "string",
+                        "maxLength": 65536
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "query",
+                      "color"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 1000
+                },
+                "display": {
+                  "type": "object",
+                  "properties": {
+                    "showArrows": {
+                      "type": "boolean"
+                    },
+                    "nodeSize": {
+                      "type": "number"
+                    },
+                    "linkThickness": {
+                      "type": "number"
+                    },
+                    "textFade": {
+                      "type": "number"
+                    },
+                    "showLegend": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "showArrows",
+                    "nodeSize",
+                    "linkThickness",
+                    "textFade",
+                    "showLegend"
+                  ],
+                  "additionalProperties": false
+                },
+                "forces": {
+                  "type": "object",
+                  "properties": {
+                    "center": {
+                      "type": "number"
+                    },
+                    "repel": {
+                      "type": "number"
+                    },
+                    "link": {
+                      "type": "number"
+                    },
+                    "linkDistance": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "center",
+                    "repel",
+                    "link",
+                    "linkDistance"
+                  ],
+                  "additionalProperties": false
+                },
+                "localDepth": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "plugins",
+                "sourceColors",
+                "filters",
+                "colorGroups",
+                "display",
+                "forces",
+                "localDepth"
+              ],
+              "additionalProperties": false
+            },
+            "pins": {
+              "type": "object",
+              "propertyNames": {
+                "maxLength": 256
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "maxProperties": 1000
+            }
+          },
+          "required": [
+            "config",
+            "saved",
+            "active",
+            "defaultConfig",
+            "pins"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "inspectCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        }
+      },
+      {
+        "id": "preset-save",
+        "label": "Graph: save saved graph",
+        "labelKey": "surface.preset-save",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "to": {
+                "type": "string"
+              },
+              "local": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 65536
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "presetSaveCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "presetSaveRevision"
+      },
+      {
+        "id": "preset-select",
+        "label": "Graph: select saved graph",
+        "labelKey": "surface.preset-select",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "to": {
+                "type": "string"
+              },
+              "local": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 65536
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "presetSelectCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "presetSelectRevision"
+      },
+      {
+        "id": "preset-rename",
+        "label": "Graph: rename saved graph",
+        "labelKey": "surface.preset-rename",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "to": {
+                "type": "string"
+              },
+              "local": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 65536
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "presetRenameCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "presetRenameRevision"
+      },
+      {
+        "id": "preset-delete",
+        "label": "Graph: delete saved graph",
+        "labelKey": "surface.preset-delete",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "to": {
+                "type": "string"
+              },
+              "local": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 65536
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "presetDeleteCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "presetDeleteRevision"
+      },
+      {
+        "id": "pin",
+        "label": "Graph: Pin or unpin a node",
+        "labelKey": "surface.pin",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "local": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "pinned": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "pinned"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "pinCommand"
+        },
+        "limits": {
+          "requestBytes": 1048576,
+          "responseBytes": 1048576
+        },
+        "revisionMethod": "pinRevision"
+      },
+      {
+        "id": "properties-edit",
+        "label": "Graph: Edit properties",
+        "labelKey": "surface.edit",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "subject",
+              "values"
+            ],
+            "properties": {
+              "subject": {
+                "type": "object"
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "type": "object"
+                  },
+                  "preset": {
+                    "type": "string"
+                  },
+                  "centerId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "updated": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "config",
+                  "preset",
+                  "centerId"
+                ]
+              },
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "updated"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "propertiesEditCommand"
+        },
+        "revisionMethod": "propertiesEditRevision"
+      },
+      {
+        "id": "sources",
+        "label": "List enabled plugin sources contributing graph nodes",
+        "description": "List enabled plugin sources contributing graph nodes",
+        "sideEffect": "read",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "author": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "nodeTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "linksSourceFiles": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "version",
+              "author",
+              "nodeTypes",
+              "linksSourceFiles"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "run": {
+          "kind": "backend",
+          "handler": "commandSourcePlugins"
+        }
+      }
+    ],
+    "codeBlocks": [
+      {
+        "language": "graph",
+        "view": "valley.graph-view/fence",
+        "examples": [
+          {
+            "label": "Current note graph",
+            "labelKey": "markdown.examples.localGraph",
+            "source": "depth: 1\nheight: 320"
+          },
+          {
+            "label": "Another note’s graph",
+            "labelKey": "markdown.examples.linkedGraph",
+            "source": "of: [[Apple/The Macintosh]]\ndepth: 2\nheight: 360"
+          },
+          {
+            "label": "Global graph",
+            "labelKey": "markdown.examples.globalGraph",
+            "source": "global: true\nheight: 400"
+          },
+          {
+            "label": "Filtered global graph",
+            "labelKey": "markdown.examples.filteredGraph",
+            "source": "global: true\nquery: Apple\nheight: 400"
+          }
+        ]
+      }
+    ],
+    "propertiesSegments": [
+      {
+        "id": "graphView.info",
+        "label": "Info",
+        "labelKey": "graph.info",
+        "icon": "info",
+        "pluginSurfaces": [
+          "main_workspace"
+        ],
+        "view": "valley.graph-view/info"
+      },
+      {
+        "id": "graphView.properties",
+        "label": "Search",
+        "labelKey": "graph.search",
+        "icon": "search",
+        "pluginSurfaces": [
+          "main_workspace"
+        ],
+        "editCommand": "properties-edit",
+        "view": "valley.graph-view/properties"
+      }
+    ]
   }
 }
