@@ -80,6 +80,7 @@
   "surface.invalid": "Impossible d’enregistrer ces changements. Vérifiez les valeurs et réessayez.",
   "surface.openLocal": "Ouvrir la vue graphique locale",
   "surface.pin": "Graphe : épingler ou détacher un nœud",
+  "surface.sources": "Graphe : lister les sources des plugins",
   "surface.preset": "Graphe enregistré",
   "surface.preset-delete": "Graphe : supprimer un graphe enregistré",
   "surface.preset-rename": "Graphe : renommer un graphe enregistré",

@@ -80,6 +80,7 @@
   "surface.invalid": "无法保存图谱更改。请检查数值后重试。",
   "surface.openLocal": "打开局部图谱视图",
   "surface.pin": "图谱：固定或取消固定节点",
+  "surface.sources": "图谱：列出插件来源",
   "surface.preset": "已保存图谱",
   "surface.preset-delete": "图谱：删除已保存的图谱",
   "surface.preset-rename": "图谱：重命名已保存的图谱",

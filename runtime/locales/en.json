@@ -80,6 +80,7 @@
   "surface.invalid": "These graph changes could not be saved. Check the values and try again.",
   "surface.openLocal": "Open local graph view",
   "surface.pin": "Graph: Pin or unpin a node",
+  "surface.sources": "Graph: List plugin sources",
   "surface.preset": "Saved graph",
   "surface.preset-delete": "Graph: Delete saved graph",
   "surface.preset-rename": "Graph: Rename saved graph",

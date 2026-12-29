@@ -80,6 +80,7 @@
   "surface.invalid": "No se pudieron guardar los cambios. Revisa los valores e inténtalo de nuevo.",
   "surface.openLocal": "Abrir vista de gráfico local",
   "surface.pin": "Grafo: fijar o soltar un nodo",
+  "surface.sources": "Grafo: mostrar las fuentes de plugins",
   "surface.preset": "Grafo guardado",
   "surface.preset-delete": "Grafo: eliminar grafo guardado",
   "surface.preset-rename": "Grafo: renombrar grafo guardado",
