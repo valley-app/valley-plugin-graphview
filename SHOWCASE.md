@@ -36,7 +36,7 @@ The right sidebar draws the note you are reading in the middle and the notes it 
 
 - **Your links, as written.** Every Markdown note in the realm is part of the graph. A link names a file by its path or the end of it, with or without the extension, so `sample.pdf` never lands on `sample.md`.
 - **Notes from plugins.** Plugins that keep their entries as Markdown, such as Calendar, SideNotes and To-Do, appear under **Plugins** in **Filters** with their own switch and color.
-- **Saved with the realm.** Graphs, colors and pinned dots are saved in `.valley/plugins/data/graphView/` in your realm. ⌘Z undoes renaming, duplicating, reordering and deleting a graph.
+- **Saved with the realm.** Graphs, colors and pinned dots are saved in `.valley/plugins/data/valley.graph-view/` in your realm. ⌘Z undoes renaming, duplicating, reordering and deleting a graph.
 - **Local by design.** The graph is built on your device from the realm's own index; Graph View makes no network requests.
 
 [repository]: https://github.com/valley-app/valley-plugin-graphview

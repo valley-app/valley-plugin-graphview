@@ -68,7 +68,7 @@ The right sidebar draws the note you are reading in the middle and the notes it 
 
 - **Your links, as written.** Every Markdown note in the realm is part of the graph. A link names a file by its path or the end of it, with or without the extension, so `sample.pdf` never lands on `sample.md`.
 - **Notes from plugins.** Plugins that keep their entries as Markdown, such as Calendar, SideNotes and To-Do, appear under **Plugins** in **Filters** with their own switch and color.
-- **Saved with the realm.** Graphs, colors and pinned dots are saved in `.valley/plugins/data/graphView/` in your realm. ⌘Z undoes renaming, duplicating, reordering and deleting a graph.
+- **Saved with the realm.** Graphs, colors and pinned dots are saved in `.valley/plugins/data/valley.graph-view/` in your realm. ⌘Z undoes renaming, duplicating, reordering and deleting a graph.
 - **Local by design.** The graph is built on your device from the realm's own index; Graph View makes no network requests.
 
 ## Settings
@@ -112,9 +112,9 @@ A `graph` block draws the local graph of the note it names, or of its own note w
 
 ## About this repository
 
-This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 8.1.
+This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses plugin format 6 and asks for SDK 9.3 or newer, which Valley provides: the package carries no copy of it.
 
-Valley ships this core plugin as a verified release artifact in its application resources and copies that exact package into the realm's `.valley/plugins/packages/core/graphView/` when the realm opens, replacing the copy whenever the bundled release differs; never edit that copy by hand. Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/graphView/`) keep their existing locations.
+Valley ships this core plugin as a verified release artifact in its application resources and copies that exact package into the realm's `.valley/plugins/packages/core/valley.graph-view/` when the realm opens, replacing the copy whenever the bundled release differs; never edit that copy by hand. Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents keep their existing locations. Up to version 2.3.6 the plugin’s id was `graphView`; Valley moves its data folder to the new id, `.valley/plugins/data/valley.graph-view/`.
 
 ## Package
 
