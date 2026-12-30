@@ -22,6 +22,10 @@ it('refuses an empty name, path or node before a command starts', () => {
   }
 })
 
+it('describes every command in at most 120 characters, because a question shows no more of it', () => {
+  for (const { id, label, description } of config.ui.commands as Array<{ id: string; label: string; description?: string }>) expect((description ?? label).length, id).toBeLessThanOrEqual(120)
+})
+
 it('takes what the path bar and the plus button hand to the commands that open a page', () => {
   const accepts = (id: string, value: unknown) => compile(declaredCommands.find((command) => command.id === id)!.input!.schema)(value)
   expect(accepts('open', { newTab: true })).toBe(true)
