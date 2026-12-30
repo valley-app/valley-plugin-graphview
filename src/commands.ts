@@ -6,6 +6,7 @@ import { abandonGraphEdit, beforeEffect, commitGraphEdit, refuse } from './edits
 import { patchGraphSurface, readGraphSurface, view } from './surfaceState'
 import { uiText } from './localization'
 import { keysFor, validateCenter } from './center'
+import { shortRevision } from './revision'
 import { api, sessionIndex } from './runtime'
 
 /**
@@ -22,11 +23,11 @@ const scoped = (input?: Scope): PresetKeys => input?.local === true ? LOCAL_KEYS
 const invalid = (): Error => refuse('INVALID_ARGUMENTS', uiText('surface.invalid'))
 
 /** What an approval of a change to a graph is tied to: the graphs as they are saved. */
-export const graphRevision = (input?: Scope): StoreState => storeFor(scoped(input)).get()
-export const pinRevision = (input: PinInput): ReturnType<typeof readPins> => readPins(scoped(input))
+export const graphRevision = (input?: Scope): unknown => shortRevision(storeFor(scoped(input)).get())
+export const pinRevision = (input: PinInput): unknown => shortRevision(readPins(scoped(input)))
 export function propertiesRevision(input: EditInput): unknown {
   const { subject } = checkedEdit(input)
-  return { config: storeFor(keysFor(subject.surface)).get(), view: view(subject.surface) }
+  return shortRevision({ config: storeFor(keysFor(subject.surface)).get(), view: view(subject.surface) })
 }
 
 export const searchText = ({ query }: { query: string }): string => `Graph filtered to "${query}".`
@@ -67,8 +68,10 @@ export async function focusCommand(input: { path: string }): Promise<Written<{ p
   return { value: { path }, revert }
 }
 
-export const inspectCommand = (input?: Scope): StoreState & { pins: ReturnType<typeof readPins> } =>
-  ({ ...structuredClone(storeFor(scoped(input)).get()), pins: readPins(scoped(input)) })
+export function inspectCommand(input?: Scope): Omit<StoreState, 'chosen'> & { pins: ReturnType<typeof readPins> } {
+  const { chosen: _chosen, ...state } = structuredClone(storeFor(scoped(input)).get())
+  return { ...state, pins: readPins(scoped(input)) }
+}
 
 const editPreset = (operation: 'save' | 'select' | 'rename' | 'delete') => async (input: PresetInput): Promise<Written<{ name: string }>> => {
   const name = input.name.trim(), to = input.to?.trim() ?? ''

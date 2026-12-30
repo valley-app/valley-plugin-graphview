@@ -1,10 +1,10 @@
 import * as React from 'react'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PLACE_GONE, PLUGIN_SURFACE_V1, type PluginPlace, type PluginSurfaceProvider } from '@valley/plugin-sdk'
-import { checkPluginPlaces, createMockValleyApi, run, type MockValleyApi } from './harness'
-import { PageView, register } from '../src/index'
-import { DEFAULT_CONFIG, GLOBAL_KEYS } from '../src/settings'
+import { PLACE_GONE, PLUGIN_SURFACE_V1, noteDocumentId, type PluginPlace, type PluginSurfaceProvider } from '@valley/plugin-sdk'
+import { GRAPH_ID, checkPluginPlaces, createMockValleyApi, run, type MockValleyApi } from './harness'
+import { PageView, graphRevision, pinRevision, propertiesRevision, register } from '../src/index'
+import { DEFAULT_CONFIG, GLOBAL_KEYS, LOCAL_KEYS } from '../src/settings'
 import { storeFor } from '../src/presets'
 import { patchGraphSurface, readGraphSurface } from '../src/surfaceState'
 
@@ -92,15 +92,51 @@ describe('Back and Forward on the Graph page', () => {
     }
     expect(place(mock)).toEqual(before)
   })
+
+  it('keeps a step that only failed: a node Valley refused to read just then is not gone', async () => {
+    const mock = start(), read = vi.spyOn(mock.api.documents, 'read').mockRejectedValueOnce(new Error('Valley is busy.'))
+    const document = noteDocumentId({ pluginId: 'valley.todo', sourceId: 'tasks', itemId: 'moss' })
+    await expect(page(mock).showPlace!({ preset: 'Habitats', centerId: document })).rejects.toThrow('Valley is busy.')
+    read.mockResolvedValueOnce(null as never)
+    await expect(page(mock).showPlace!({ preset: 'Habitats', centerId: document })).rejects.toMatchObject({ code: PLACE_GONE })
+  })
+
+  it('leaves the chosen graph the chosen one when a graph Back shows is searched, or another is renamed or deleted', async () => {
+    const mock = start({ savedGraphs: [graph('Habitats'), graph('Wetlands'), graph('Marsh')], activeGraph: 'Wetlands' })
+    const opens = () => mock.api.settings.get().activeGraph
+    await page(mock).showPlace!({ preset: 'Habitats' })
+    await act(async () => { await run('search', { query: 'fern' }) })
+    expect((mock.api.settings.get().savedGraphs as { name: string; filters: { base: string } }[]).map(({ name, filters }) => [name, filters.base])).toEqual([['Habitats', 'fern'], ['Wetlands', ''], ['Marsh', '']])
+    expect(opens()).toBe('Wetlands')
+    await act(async () => { await run('preset-rename', { name: 'Marsh', to: 'Bog' }) })
+    expect(opens()).toBe('Wetlands')
+    await act(async () => { await run('preset-rename', { name: 'Wetlands', to: 'Fen' }) })
+    expect(opens()).toBe('Fen')
+    expect(place(mock).key).toBe('graph:Habitats')
+    await act(async () => { await run('preset-delete', { name: 'Fen' }) })
+    expect(opens()).toBe('')
+    await act(async () => { await run('preset-select', { name: 'Habitats' }) })
+    expect(opens()).toBe('Habitats')
+  })
 })
 
 describe('what the Graph page is given back', () => {
-  it('comes back with the graph Back had shown, without saving it', async () => {
-    const mock = start({ activeGraph: 'Habitats' }), saved = vi.spyOn(mock.api.settings, 'set')
+  it('shows the graph of a link or a route and saves nothing', async () => {
+    const mock = start({ activeGraph: 'Habitats', [LOCAL_KEYS.saved]: [graph('Wetlands')] }), saved = vi.spyOn(mock.api.settings, 'set')
+    for (const { extension } of mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)) await act(async () => { await extension.restore!({ preset: 'Wetlands' }) })
+    expect(place(mock).key).toBe('graph:Wetlands')
+    expect(storeFor(LOCAL_KEYS).get().active).toBe('Wetlands')
+    expect(saved).not.toHaveBeenCalled()
+  })
+
+  it('opens with the graph chosen last, not with the older one a page was closed with', async () => {
+    const mock = start({ activeGraph: 'Wetlands' }), saved = vi.spyOn(mock.api.settings, 'set')
+    await page(mock).restore({ preset: 'Habitats', section: 'filters', centerId: FERN }, undefined, { background: true })
+    expect(place(mock).key).toBe('graph:Wetlands')
+    expect(readGraphSurface('main_workspace').section).toBe('filters')
     await page(mock).restore({ preset: 'Wetlands', section: null, centerId: FERN }, undefined, { background: true })
     expect(place(mock).key).toBe(`graph:Wetlands:${FERN}`)
     expect(saved).not.toHaveBeenCalled()
-    expect(mock.api.settings.get().activeGraph).toBe('Habitats')
   })
 
   it('keeps the graph and the centre a person chose while it came back', async () => {
@@ -130,6 +166,20 @@ describe('what the Graph page is given back', () => {
     expect(place(mock).key).toBe(`graph:Habitats:${FUNGUS}`)
     await page(mock).restore({ preset: 'Wetlands' })
     expect(place(mock).key).toBe('graph:Wetlands')
-    expect(mock.api.settings.get().activeGraph).toBe('Wetlands')
+    expect(mock.api.settings.get().activeGraph).toBeUndefined()
+  })
+})
+
+describe('what an approval of a change is tied to', () => {
+  it('stays short for any number of saved graphs and pins, and changes with each of them', () => {
+    const pins = Object.fromEntries(Array.from({ length: 900 }, (_, at) => [`Meadow/Fern ${at}.md`, { x: at, y: at }]))
+    start({ savedGraphs: Array.from({ length: 200 }, (_, at) => graph(`Habitat ${at}`)), graphPins: pins })
+    const subject = { pluginId: GRAPH_ID, surface: 'main_workspace', view: {} } as const
+    const read = () => [graphRevision({}), pinRevision({ id: FERN }), propertiesRevision({ subject, values: {} })].map((value) => JSON.stringify(value))
+    const before = read()
+    for (const text of before) expect(text.length).toBeLessThan(8192)
+    store().apply({ ...store().get().config, localDepth: 3 })
+    const after = read()
+    expect([after[0] === before[0], after[1] === before[1], after[2] === before[2]]).toEqual([false, true, false])
   })
 })

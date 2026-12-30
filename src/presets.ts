@@ -49,7 +49,10 @@ export interface StoreState {
   /** Live config of the active graph. */
   config: GraphConfig
   saved: SavedGraph[]
+  /** The graph that is shown, and that edits land in. */
   active: string
+  /** The graph chosen last, which Graph opens with. Back, a link or a route shows another without choosing it. */
+  chosen: string
   /** Config of the Default graph, which exists in every realm. */
   defaultConfig: GraphConfig
 }
@@ -77,15 +80,12 @@ export class PresetStore {
   private pending = new Set<Promise<void>>()
   private writing = new Map<string, number>()
   private failures = new Map<string, Error>()
-  /** Whether the active graph was chosen since Graph started: what Valley resumes in the background gives way to it. */
-  chosen = false
 
   constructor(private keys: PresetKeys) {
     api.runtime.onBeforeUnload(() => this.flushBeforeUnload())
   }
 
   private persist(key: string, value: unknown): void {
-    if (key === this.keys.active) this.chosen = true
     this.dirty.set(key, value)
     this.failures.delete(key)
     this.writing.set(key, (this.writing.get(key) ?? 0) + 1)
@@ -106,7 +106,7 @@ export class PresetStore {
   private valueOf(key: string): unknown {
     const state = this.get()
     if (key === this.keys.saved) return state.saved
-    if (key === this.keys.active) return state.active
+    if (key === this.keys.active) return state.chosen
     return state.defaultConfig
   }
 
@@ -126,7 +126,8 @@ export class PresetStore {
       const defaultConfig = readConfig(this.keys)
       const stored = readActiveGraph(this.keys)
       const preset = stored ? saved.find((s) => s.name === stored) : undefined
-      this.state = { saved, defaultConfig, active: preset ? stored : '', config: preset ? stripName(preset) : defaultConfig }
+      const active = preset ? stored : ''
+      this.state = { saved, defaultConfig, active, chosen: active, config: preset ? stripName(preset) : defaultConfig }
     }
     return this.state
   }
@@ -205,14 +206,14 @@ export class PresetStore {
       return
     }
     this.flush()
-    this.set({ active: preset ? name : '', config: preset ? stripName(preset) : defaultConfig })
+    this.set({ active: name, chosen: name, config: preset ? stripName(preset) : defaultConfig })
     this.write(this.keys.active)
   }
 
   /** Whether a graph of this name is there; '' is the Default graph. */
   has(name: string): boolean { return !name || this.get().saved.some((s) => s.name === name) }
 
-  /** Shows a graph without choosing it: Valley goes Back to a page, and which graph opens next time stays as it was. */
+  /** Shows a graph without choosing it. */
   show(name: string): void {
     const { active, saved, defaultConfig } = this.get()
     const preset = name ? saved.find((s) => s.name === name) : undefined
@@ -225,7 +226,7 @@ export class PresetStore {
     const trimmed = name.trim()
     if (this.nameError(trimmed, '')) return false
     this.flush()
-    this.set({ saved: [...this.get().saved, { ...config, name: trimmed }], active: trimmed, config })
+    this.set({ saved: [...this.get().saved, { ...config, name: trimmed }], active: trimmed, chosen: trimmed, config })
     this.write(this.keys.saved, this.keys.active)
     return true
   }
@@ -258,17 +259,17 @@ export class PresetStore {
     const existing = saved.findIndex((s) => sameName(s.name, trimmed))
     if (existing < 0) return void this.add(trimmed, config)
     this.flush()
-    this.set({ saved: saved.map((s, i) => (i === existing ? { ...config, name: trimmed } : s)), active: trimmed })
+    this.set({ saved: saved.map((s, i) => (i === existing ? { ...config, name: trimmed } : s)), active: trimmed, chosen: trimmed })
     this.write(this.keys.saved, this.keys.active)
   }
 
   renameGraph(name: string, next: string): boolean {
     const trimmed = next.trim()
-    const { saved, active } = this.get()
+    const { saved, active, chosen } = this.get()
     if (!saved.some((s) => s.name === name) || this.nameError(trimmed, name)) return false
     if (trimmed === name) return true
     this.flush()
-    this.set({ saved: saved.map((s) => (s.name === name ? { ...s, name: trimmed } : s)), active: active === name ? trimmed : active })
+    this.set({ saved: saved.map((s) => (s.name === name ? { ...s, name: trimmed } : s)), active: active === name ? trimmed : active, chosen: chosen === name ? trimmed : chosen })
     this.write(this.keys.saved, this.keys.active)
     return true
   }
@@ -285,10 +286,10 @@ export class PresetStore {
   }
 
   deleteGraph(name: string): boolean {
-    const { saved, active, config, defaultConfig } = this.get()
+    const { saved, active, chosen, config, defaultConfig } = this.get()
     if (!saved.some((s) => s.name === name)) return false
     this.flush()
-    this.set({ saved: saved.filter((s) => s.name !== name), active: active === name ? '' : active, config: active === name ? defaultConfig : config })
+    this.set({ saved: saved.filter((s) => s.name !== name), active: active === name ? '' : active, chosen: chosen === name ? '' : chosen, config: active === name ? defaultConfig : config })
     this.write(this.keys.saved, this.keys.active)
     return true
   }

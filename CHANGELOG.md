@@ -9,7 +9,8 @@
 - **The frame follows the graph.** Another saved graph is framed anew instead of keeping the zoom of the one before, and a graph keeps its frame when its panel or the window changes size, until you move or zoom it yourself.
 - **Graph blocks** in a note are drawn without Graph having been opened before.
 - A graph or a note that is gone is said to be gone when you step back to it or open its bookmark; the page stays as it is.
-- The graph and the note chosen since the start stay when Valley brings the open tabs back.
+- A bookmark or a link shows its graph and changes no setting: Graph still opens with the graph you chose last.
+- The note chosen since the start stays when Valley brings the open tabs back.
 - Switching Graph off, reloading it or putting it to sleep shows no error.
 
 ### Commands, for scripts, workflows and agents

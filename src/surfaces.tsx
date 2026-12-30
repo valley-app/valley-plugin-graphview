@@ -69,8 +69,8 @@ function snapshot(surface: SlotId): PluginSurfaceSnapshot {
 
 /**
  * Shows what a bookmark, a link or a restart kept; what the state does not name stays. In the background Valley brings a
- * surface back, maybe long after the others: the graph and the centre a person chose since then stay, and a centre that
- * is gone is left out instead of refused.
+ * surface back, maybe long after the others: the graph chosen last is shown, whichever one the surface was closed with,
+ * the centre a person chose since then stays, and a centre that is gone or belongs to another graph is left out.
  */
 async function restore(surface: SlotId, raw: PluginLinkState, background: boolean): Promise<void> {
   const index = getGraphIndex(api), store = storeFor(keysFor(surface))
@@ -87,10 +87,10 @@ async function restore(surface: SlotId, raw: PluginLinkState, background: boolea
   const preset = String(raw.preset)
   if (!background) {
     if (!store.has(preset)) throw new Error(uiText('surface.unavailable'))
-    return placeGraphSurface(surface, patch, () => { store.select(preset) })
+    return placeGraphSurface(surface, patch, () => { store.show(preset) })
   }
-  // A page that Back had taken to another graph comes back with it. A graph picked in the list was picked later.
-  placeGraphSurface(surface, patch, () => { if (surface === 'main_workspace' && !store.chosen) store.show(preset) })
+  if (preset !== store.get().active) delete patch.centerId
+  patchGraphSurface(surface, patch)
 }
 
 /** Back or Forward to a graph and its centre. Both are only shown: which graph Graph opens with is not saved again. */
@@ -98,7 +98,7 @@ async function showPlace(raw: PluginLinkState): Promise<void> {
   const store = storeFor(GLOBAL_KEYS)
   if (typeof raw.preset !== 'string' || !store.has(raw.preset)) throw placeGone()
   const { preset } = raw
-  const centerId = await validateCenter(raw.centerId, getGraphIndex(api)).catch(() => { throw placeGone() })
+  const centerId = await validateCenter(raw.centerId, getGraphIndex(api)).catch((error: { code?: unknown }) => { throw error.code === 'GRAPH_NODE_UNAVAILABLE' ? placeGone() : error })
   if (!store.has(preset)) throw placeGone()
   placeGraphSurface('main_workspace', { centerId }, () => { store.show(preset) })
 }

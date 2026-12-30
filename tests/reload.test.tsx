@@ -26,7 +26,11 @@ describe('a published value that Valley refuses', () => {
   it.each<[string, () => Promise<Answer>]>([
     ['an error with the code', () => Promise.reject(refusal())],
     ['an error with only the message', () => Promise.reject(new Error(text))],
-    ['an answer with the message', () => Promise.resolve({ ok: false, reason: text })]
+    ['an answer with the message', () => Promise.resolve({ ok: false, reason: text })],
+    ['a session that has ended', () => Promise.reject(new Error('Plugin session is no longer active'))],
+    ['a page that is closing', () => Promise.resolve({ ok: false, reason: 'view: no such surface of valley.graph-view' })],
+    ['a closed connection', () => Promise.reject(new Error('Plugin UI channel is closed'))],
+    ['a connection that closes', () => Promise.reject(new Error('Plugin UI channel closed'))]
   ])('is not warned of while Graph is being switched off, and is sent again: %s', async (_, refuse) => {
     set.mockImplementationOnce(refuse).mockResolvedValue({ ok: true } as Answer)
     const send = publisher('details')
